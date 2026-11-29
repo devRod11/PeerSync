@@ -5,7 +5,6 @@ import '../models/group.dart';
 import '../models/project.dart';
 import '../models/student_option.dart';
 import '../services/api_service.dart';
-import '../theme/app_colors.dart';
 import '../widgets/shared_widgets.dart';
 import 'group_details_page.dart';
 
@@ -84,13 +83,15 @@ class _GroupManagementPageState
 
     @override
     Widget build(BuildContext context) {
-      return Scaffold(
-        backgroundColor: const Color(0xFFF2F5FF),
-        appBar: AppBar(
-          title: const Text('Group Management'),
-          backgroundColor: const Color(0xFF0A2342),
-          foregroundColor: Colors.white,
-        ),
+      final colors = Theme.of(context).colorScheme;
+
+        return Scaffold(
+          backgroundColor: colors.surface,
+          appBar: AppBar(
+            title: const Text('Group Management'),
+            backgroundColor: colors.surface,
+            foregroundColor: colors.onSurface,
+          ),
         body: isLoading
             ? const LoadingView(message: 'Loading groups\u2026')
             : errorMessage != null
@@ -100,10 +101,10 @@ class _GroupManagementPageState
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.error_outline,
                             size: 48,
-                            color: AppColors.danger,
+                            color: colors.error,
                           ),
                           const SizedBox(height: 12),
                           Text(
@@ -122,8 +123,8 @@ class _GroupManagementPageState
                 : _buildGroupList(),
         floatingActionButton: FloatingActionButton.extended(
           onPressed: _showCreateGroupDialog,
-          backgroundColor: const Color(0xFF0A2342),
-          foregroundColor: Colors.white,
+          backgroundColor: colors.primary,
+          foregroundColor: colors.onPrimary,
           icon: const Icon(Icons.group_add),
           label: const Text('Create Group'),
         ),
@@ -131,22 +132,25 @@ class _GroupManagementPageState
     }
 
     Widget _buildGroupList() {
+      final colors = Theme.of(context).colorScheme;
       if (groups.isEmpty) {
-        return const Center(
+        final colors = Theme.of(context).colorScheme;
+
+        return Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 Icons.groups_outlined,
                 size: 64,
-                color: AppColors.textMuted,
+                color: colors.onSurfaceVariant,
               ),
-              SizedBox(height: 12),
+              const SizedBox(height: 12),
               Text(
                 'No groups created yet.',
                 style: TextStyle(
                   fontSize: 16,
-                  color: AppColors.textMuted,
+                  color: colors.onSurfaceVariant,
                 ),
               ),
             ],
@@ -165,22 +169,26 @@ class _GroupManagementPageState
             return Card(
               margin: const EdgeInsets.only(bottom: 12),
               child: ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0xFF0A2342),
+                leading: CircleAvatar(
+                  backgroundColor: colors.primaryContainer,
                   child: Icon(
                     Icons.groups,
-                    color: Colors.white,
+                    color: colors.onPrimaryContainer,
                   ),
                 ),
                 title: Text(
                   group.groupName,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.bold,
+                    color: colors.onSurface,
                   ),
                 ),
                 subtitle: Text(
                   '${group.projectTitle}\n'
                   '${group.members.length} members',
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
                 isThreeLine: true,
                 trailing: const Icon(Icons.chevron_right),
@@ -237,8 +245,6 @@ class _CreateGroupDialogState extends State<CreateGroupDialog> {
   bool isLoadingStudents = false;
   bool isSaving = false;
   String? errorMessage;
-
-  static const Color primaryColor = Color(0xFF0A2342);
 
   @override
   void dispose() {
@@ -340,6 +346,7 @@ class _CreateGroupDialogState extends State<CreateGroupDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return AlertDialog(
       title: const Text('Create New Group'),
       content: SizedBox(
@@ -430,8 +437,9 @@ class _CreateGroupDialogState extends State<CreateGroupDialog> {
                       maxHeight: 220,
                     ),
                     decoration: BoxDecoration(
+                      color: colors.surface,
                       border: Border.all(
-                        color: AppColors.textMuted,
+                        color: colors.outlineVariant,
                       ),
                       borderRadius: BorderRadius.circular(8),
                     ),
@@ -505,18 +513,18 @@ class _CreateGroupDialogState extends State<CreateGroupDialog> {
                 const SizedBox(height: 12),
 
                 if (errorMessage != null)
-                  Text(
-                    errorMessage!,
-                    style: const TextStyle(
-                      color: AppColors.danger,
-                      fontSize: 13,
-                    ),
+                Text(
+                  errorMessage!,
+                  style: TextStyle(
+                    color: colors.error,
+                    fontSize: 13,
                   ),
+                ),
 
                 Text(
                   '${selectedMemberIDs.length} student(s) selected',
-                  style: const TextStyle(
-                    color: AppColors.textMuted,
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
                     fontSize: 12,
                   ),
                 ),
@@ -548,8 +556,8 @@ class _CreateGroupDialogState extends State<CreateGroupDialog> {
             isSaving ? 'Creating...' : 'Create Group',
           ),
           style: ElevatedButton.styleFrom(
-            backgroundColor: primaryColor,
-            foregroundColor: Colors.white,
+            backgroundColor: colors.primary,
+            foregroundColor: colors.onPrimary,
           ),
         ),
       ],

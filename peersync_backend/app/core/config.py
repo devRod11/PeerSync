@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     professor_otp_hash_secret: str | None = None
     sendgrid_api_key: str | None = None
     sendgrid_from_email: str | None = None
-    professor_otp_expire_minutes: int = 5
+    professor_otp_expire_minutes: int = 15
     professor_otp_max_attempts: int = 5
 
     email_digest_cron_secret: str | None = None

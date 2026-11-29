@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../core/utils/error_messages.dart';
 import '../models/project.dart';
 import '../services/api_service.dart';
-import '../theme/app_colors.dart';
 import '../widgets/shared_widgets.dart';
 import 'group_management_page.dart';
 import 'professor_milestones_page.dart';
@@ -202,8 +201,8 @@ class _ClassManagementState extends State<ClassManagement> {
                       _confirmDelete(project);
                     }
                   },
-                  itemBuilder: (context) => const [
-                    PopupMenuItem(
+                  itemBuilder: (context) => [
+                    const PopupMenuItem(
                       value: 'edit',
                       child: Row(
                         children: [
@@ -217,9 +216,12 @@ class _ClassManagementState extends State<ClassManagement> {
                       value: 'delete',
                       child: Row(
                         children: [
-                          Icon(Icons.delete_outline, color: AppColors.danger),
-                          SizedBox(width: 8),
-                          Text('Delete'),
+                          Icon(
+                            Icons.delete_outline,
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                          const SizedBox(width: 8),
+                          const Text('Delete'),
                         ],
                       ),
                     ),
@@ -292,8 +294,8 @@ class _ClassManagementState extends State<ClassManagement> {
           icon: const Icon(Icons.flag_outlined),
           label: const Text('Manage Milestones'),
           style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF0A2342),
-            foregroundColor: Colors.white,
+            backgroundColor: Theme.of(context).colorScheme.primary,
+            foregroundColor: Theme.of(context).colorScheme.onPrimary,
             minimumSize: const Size(double.infinity, 45),
           ),
         ),
@@ -313,10 +315,13 @@ class _ClassManagementState extends State<ClassManagement> {
               _searchQuery = value;
             });
           },
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             hintText: 'Search projects',
-            prefixIcon: Icon(Icons.search),
-            border: OutlineInputBorder(),
+            prefixIcon: const Icon(Icons.search),
+            border: const OutlineInputBorder(),
+            hintStyle: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
 

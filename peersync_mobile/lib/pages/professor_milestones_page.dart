@@ -20,7 +20,7 @@ class ProfessorMilestonesPage extends StatefulWidget {
 
 class _ProfessorMilestonesPageState
     extends State<ProfessorMilestonesPage> {
-  static const Color primaryColor = Color(0xFF0A2342);
+
 
   List<Project> _projects = [];
   List<Group> _groups = [];
@@ -212,7 +212,7 @@ class _ProfessorMilestonesPageState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Unable to save milestone: ${friendlyErrorMessage(e)}'),
-          backgroundColor: AppColors.danger,
+          backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
     } finally {
@@ -240,7 +240,8 @@ class _ProfessorMilestonesPageState
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: AppColors.danger,
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
             ),
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Delete'),
@@ -288,7 +289,7 @@ class _ProfessorMilestonesPageState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Unable to delete or reorder milestones: ${friendlyErrorMessage(e)}'),
-          backgroundColor: AppColors.danger,
+          backgroundColor: Theme.of(context).colorScheme.error,
         ),
       );
 
@@ -312,6 +313,7 @@ class _ProfessorMilestonesPageState
   String _formatDate(DateTime date) => AppA11y.formatDate(date);
 
   Widget _buildMilestoneCard(Milestone milestone, int index) {
+    final colors = Theme.of(context).colorScheme;
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
@@ -323,8 +325,8 @@ class _ProfessorMilestonesPageState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 CircleAvatar(
-                  backgroundColor: primaryColor,
-                  foregroundColor: Colors.white,
+                    backgroundColor: colors.primaryContainer,
+                    foregroundColor: colors.onPrimaryContainer,
                   child: Text('${milestone.sequence}'),
                 ),
                 const SizedBox(width: 12),
@@ -342,8 +344,8 @@ class _ProfessorMilestonesPageState
                       const SizedBox(height: 4),
                       Text(
                         'Completion Order: ${milestone.sequence}',
-                        style: const TextStyle(
-                          color: AppColors.textMuted,
+                        style: TextStyle(
+                          color: colors.onSurfaceVariant,
                           fontSize: 13,
                         ),
                       ),
@@ -359,8 +361,8 @@ class _ProfessorMilestonesPageState
                       _confirmDelete(milestone);
                     }
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
                       value: 'edit',
                       child: Text('Edit'),
                     ),
@@ -368,7 +370,7 @@ class _ProfessorMilestonesPageState
                       value: 'delete',
                       child: Text(
                         'Delete',
-                        style: TextStyle(color: AppColors.danger),
+                        style: TextStyle(color: colors.error,),
                       ),
                     ),
                   ],
@@ -404,10 +406,10 @@ class _ProfessorMilestonesPageState
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(
+                Icon(
                   Icons.groups_outlined,
                   size: 18,
-                  color: AppColors.textMuted,
+                  color: colors.onSurfaceVariant,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -426,12 +428,13 @@ class _ProfessorMilestonesPageState
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: const Color(0xFFF2F5FF),
+      backgroundColor: colors.surface,
       appBar: AppBar(
         title: const Text('Milestone Management'),
-        backgroundColor: primaryColor,
-        foregroundColor: Colors.white,
+        backgroundColor: colors.surface,
+        foregroundColor: colors.onSurface,
       ),
       body: _isLoading && _projects.isEmpty
           ? const LoadingView(message: 'Loading milestones\u2026')
@@ -442,22 +445,22 @@ class _ProfessorMilestonesPageState
                   child: ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
-                      const Text(
+                      Text(
                         'PROJECT MILESTONES',
                         style: TextStyle(
-                          color: AppColors.textMuted,
+                          color: colors.onSurfaceVariant,
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
                           letterSpacing: 1.2,
                         ),
                       ),
                       const SizedBox(height: 8),
-                      const Text(
+                      Text(
                         'Manage project milestones',
                         style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.bold,
-                          color: primaryColor,
+                          color: colors.onSurface,
                         ),
                       ),
                       const SizedBox(height: 6),
@@ -479,11 +482,11 @@ class _ProfessorMilestonesPageState
                         DropdownButtonFormField<String>(
                           initialValue: _selectedProjectID,
                           isExpanded: true,
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             labelText: 'Select project',
-                            border: OutlineInputBorder(),
+                            border: const OutlineInputBorder(),
                             filled: true,
-                            fillColor: Colors.white,
+                            fillColor: colors.surface,
                           ),
                           items: _projects.map((project) {
                             return DropdownMenuItem(
@@ -507,8 +510,8 @@ class _ProfessorMilestonesPageState
                             icon: const Icon(Icons.add),
                             label: const Text('Create Milestone'),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: primaryColor,
-                              foregroundColor: Colors.white,
+                                backgroundColor: colors.primary,
+                                foregroundColor: colors.onPrimary,
                               padding: const EdgeInsets.symmetric(
                                 vertical: 14,
                               ),
@@ -544,7 +547,7 @@ class _ProfessorMilestonesPageState
                         if (_errorMessage != null)
                           Text(
                             _errorMessage!,
-                            style: const TextStyle(color: AppColors.danger),
+                            style: TextStyle(color: colors.error),
                           )
                         else if (_milestones.isEmpty && !_isLoading)
                           const Card(
@@ -573,15 +576,16 @@ class _ProfessorMilestonesPageState
   }
 
   Widget _buildError() {
+    final colors = Theme.of(context).colorScheme;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.error_outline,
-              color: AppColors.danger,
+              color: colors.error,
               size: 42,
             ),
             const SizedBox(height: 12),
@@ -638,8 +642,6 @@ class MilestoneFormDialog extends StatefulWidget {
 }
 
 class _MilestoneFormDialogState extends State<MilestoneFormDialog> {
-  static const Color primaryColor = Color(0xFF0A2342);
-
   final _formKey = GlobalKey<FormState>();
 
   late final TextEditingController _titleController;
@@ -741,6 +743,7 @@ class _MilestoneFormDialogState extends State<MilestoneFormDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return AlertDialog(
       title: Text(
         _isEditing ? 'Edit Milestone' : 'Create Milestone',
@@ -756,8 +759,8 @@ class _MilestoneFormDialogState extends State<MilestoneFormDialog> {
               children: [
                 Text(
                   widget.project.title,
-                  style: const TextStyle(
-                    color: AppColors.textMuted,
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -803,7 +806,7 @@ class _MilestoneFormDialogState extends State<MilestoneFormDialog> {
 
                 DecoratedBox(
                   decoration: BoxDecoration(
-                    border: Border.all(color: AppColors.borderStrong),
+                    border: Border.all(color: colors.outlineVariant),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Column(
@@ -884,7 +887,8 @@ class _MilestoneFormDialogState extends State<MilestoneFormDialog> {
         ),
         FilledButton(
           style: FilledButton.styleFrom(
-            backgroundColor: primaryColor,
+            backgroundColor: colors.primary,
+            foregroundColor: colors.onPrimary,
           ),
           onPressed: _submit,
           child: Text(_isEditing ? 'Save Changes' : 'Create'),

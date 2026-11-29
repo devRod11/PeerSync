@@ -589,10 +589,14 @@ class _ProfilePageState extends State<ProfilePage> {
             children: [
               Row(
                 children: [
-                  const Icon(
-                    Icons.calendar_month_outlined,
-                    size: 30,
-                    color: ink,
+                  Tooltip(
+                    message: 'Connect Google Calendar to synchronize '
+                        'your project tasks and milestone deadlines.',
+                    child: Icon(
+                      Icons.calendar_month_outlined,
+                      size: 30,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -618,8 +622,8 @@ class _ProfilePageState extends State<ProfilePage> {
                         ? Icons.check_circle
                         : Icons.info_outline,
                     color: _calendarConnected
-                        ? Colors.green
-                        : Colors.orange,
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ],
               ),
@@ -785,17 +789,17 @@ class _ProfilePageState extends State<ProfilePage> {
 
         const SectionHeading('Notifications'),
 
-        const InfoCard(
+        InfoCard(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(
                 Icons.notifications_active_outlined,
-                color: ink,
+                color: Theme.of(context).colorScheme.primary,
                 size: 28,
               ),
-              SizedBox(width: 12),
-              Expanded(
+              const SizedBox(width: 12),
+              const Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -849,9 +853,9 @@ class _ProfilePageState extends State<ProfilePage> {
             color: Colors.transparent,
             child: ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(
+              leading: Icon(
                 Icons.lock_outline,
-                color: ink,
+                color: Theme.of(context).colorScheme.primary,
               ),
               title: const Text(
                 'Password & security',

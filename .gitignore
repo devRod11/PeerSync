@@ -1,0 +1,83 @@
+
+# ==============================
+# Environment variables and secrets
+# ==============================
+.env
+.env.*
+!.env.example
+!.env.template
+
+*.pem
+*.key
+*service-account*.json
+firebase-adminsdk-*.json
+
+# ==============================
+# Python / FastAPI backend
+# ==============================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# ==============================
+# Flutter / Dart mobile
+# ==============================
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+coverage/
+*.lock.bak
+
+# Preserve dependency lockfiles:
+# pubspec.lock should remain tracked.
+
+# ==============================
+# Firebase local development
+# ==============================
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+
+# ==============================
+# IDE and editor files
+# ==============================
+.idea/
+.vscode/
+*.iml
+*.sublime-workspace
+
+# ==============================
+# Operating system files
+# ==============================
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ==============================
+# Logs and temporary files
+# ==============================
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo

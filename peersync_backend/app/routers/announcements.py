@@ -483,15 +483,15 @@ def get_announcements(
         # Resolve the projects associated with the student's groups.
         student_project_ids = set()
 
-        for group_batch in chunked(sorted(student_group_ids)):
-            groups = db.collection("groups").where(
-                filter=FieldFilter(
-                    "__name__", "in", group_batch
-                )
-            ).stream()
+        for group_id in student_group_ids:
+            group_doc = (
+                db.collection("groups")
+                .document(group_id)
+                .get()
+            )
 
-            for group in groups:
-                project_id = group.to_dict().get("projectID")
+            if group_doc.exists:
+                project_id = group_doc.to_dict().get("projectID")
 
                 if project_id:
                     student_project_ids.add(project_id)

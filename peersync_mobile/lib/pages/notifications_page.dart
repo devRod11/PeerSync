@@ -5,8 +5,7 @@ import '../core/a11y/app_a11y.dart';
 import '../core/a11y/status_presentation.dart';
 import '../core/utils/error_messages.dart';
 import '../models/notification.dart';
-import '../services/api_service.dart';
-import '../theme/app_colors.dart';
+import '../services/api_service.dart';  
 import '../widgets/shared_widgets.dart';
 
 class NotificationsPage extends StatefulWidget {
@@ -270,8 +269,28 @@ class _NotificationsPageState extends State<NotificationsPage> {
   Widget _buildNotificationCard(AppNotification notification) {
     final isUnread = !notification.isRead;
     final timeLabel = AppA11y.relativeTime(notification.createdAt);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final descriptionStyle = theme.textTheme.bodyMedium?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
+    final timeStyle = theme.textTheme.bodySmall?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
 
-    return InfoCard(
+
+  return Card(
+    margin: const EdgeInsets.only(bottom: 8),
+    elevation: 0,
+    color: colors.surfaceContainerLow,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(
+        color: colors.outlineVariant,
+      ),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(16),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -279,7 +298,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
             child: Icon(
               _notificationIcon(notification),
               size: 25,
-              color: isUnread ? AppColors.info : AppColors.textMuted,
+              color: isUnread
+                  ? colors.primary
+                  : colors.onSurfaceVariant,
             ),
           ),
           const SizedBox(width: 12),
@@ -309,7 +330,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                     ? FontWeight.w700
                                     : FontWeight.w500,
                                 fontSize: 15,
-                                color: AppColors.textPrimary,
+                                color: colors.onSurface,
                               ),
                             ),
                           ),
@@ -326,17 +347,23 @@ class _NotificationsPageState extends State<NotificationsPage> {
                         ],
                       ),
                       const SizedBox(height: 6),
-                      Text(notification.description, style: subStyle),
+                      Text(
+                        notification.description,
+                        style: descriptionStyle,
+                      ),
                       const SizedBox(height: 7),
                       Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.schedule,
                             size: 14,
-                            color: AppColors.textMuted,
+                            color: colors.onSurfaceVariant,
                           ),
                           const SizedBox(width: 4),
-                          Text(timeLabel, style: subStyle),
+                          Text(
+                            timeLabel,
+                            style: timeStyle,
+                          ),
                         ],
                       ),
                     ],
@@ -352,8 +379,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
           ),
         ],
       ),
-    );
-  }
+    ),
+  );
+}
 
   Widget _buildNotificationList() {
     final notifications = _filteredNotifications;
@@ -393,6 +421,51 @@ class _NotificationsPageState extends State<NotificationsPage> {
     );
   }
 
+  Widget _buildFilterChips() {
+    final colors = Theme.of(context).colorScheme;
+
+    const filters = [
+      'All',
+      'Unread',
+      'Announcements',
+      'Activities',
+    ];
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: filters.map((value) {
+        final isSelected = filter == value;
+
+        return ChoiceChip(
+          label: Text(value),
+          selected: isSelected,
+          onSelected: (_) {
+            setState(() {
+              filter = value;
+            });
+          },
+          backgroundColor: colors.surfaceContainerHighest,
+          selectedColor: colors.primaryContainer,
+          side: BorderSide(
+            color: isSelected
+                ? colors.primary
+                : colors.outline,
+          ),
+          labelStyle: TextStyle(
+            color: isSelected
+                ? colors.onPrimaryContainer
+                : colors.onSurface,
+            fontWeight: isSelected
+                ? FontWeight.w600
+                : FontWeight.w500,
+          ),
+          showCheckmark: false,
+        );
+      }).toList(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PageBody(
@@ -422,7 +495,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 _unreadCount == 1
                     ? '1 unread notification'
                     : '$_unreadCount unread notifications',
-                style: subStyle,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
             Row(
@@ -452,20 +527,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
           ],
         ),
 
-        ChoiceChipsX(
-          values: const [
-            'All',
-            'Unread',
-            'Announcements',
-            'Activities',
-          ],
-          selected: filter,
-          onSelect: (value) {
-            setState(() {
-              filter = value;
-            });
-          },
-        ),
+        _buildFilterChips(),
 
         const SizedBox(height: 12),
 

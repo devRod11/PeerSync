@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../core/a11y/status_presentation.dart';
 import '../core/responsive/responsive.dart';
-import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 
 /// Shared, accessible building blocks used across every PeerSync screen.
@@ -114,15 +113,15 @@ class FieldLabel extends StatelessWidget {
   const FieldLabel(this.text, {super.key});
 
   @override
-  Widget build(BuildContext context) {
+    Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 5),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 13,
           fontWeight: FontWeight.w700,
-          color: AppColors.textPrimary,
+          color: Theme.of(context).colorScheme.onSurface,
         ),
       ),
     );
@@ -634,17 +633,16 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // `minHeight` (not a fixed `height`) so a label that wraps to two lines
-    // grows the button instead of being clipped. The 48px floor still
-    // satisfies WCAG 2.2 SC 2.5.8.
+    final colors = Theme.of(context).colorScheme;
+
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: _minTapTarget),
       child: SizedBox(
         width: double.infinity,
         child: FilledButton(
           style: FilledButton.styleFrom(
-            backgroundColor: ink,
-            foregroundColor: Colors.white,
+            backgroundColor: colors.primary,
+            foregroundColor: colors.onPrimary,
             padding: const EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 12,
@@ -680,18 +678,19 @@ class OutlineButtonX extends StatelessWidget {
     this.enabled = true,
   });
 
+
   @override
   Widget build(BuildContext context) {
-    // See PrimaryButton: a minimum height, never a fixed one, so wrapped
-    // labels are fully visible.
+    final colors = Theme.of(context).colorScheme;
+
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: _minTapTarget),
       child: SizedBox(
         width: double.infinity,
         child: OutlinedButton(
           style: OutlinedButton.styleFrom(
-            foregroundColor: ink,
-            side: const BorderSide(color: AppColors.borderStrong),
+            foregroundColor: colors.primary,
+            side: BorderSide(color: colors.outline),
             padding: const EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 12,
@@ -764,22 +763,33 @@ class ChoiceChipsX extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
     return Wrap(
       spacing: 6,
       runSpacing: 6,
       children: values.map((value) {
         final isSelected = selected == value;
+
         return ChoiceChip(
           label: Text(value),
           selected: isSelected,
           onSelected: (_) => onSelect(value),
           showCheckmark: false,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-          side: BorderSide(
-            color: isSelected ? ink : AppColors.borderStrong,
+          padding: const EdgeInsets.symmetric(
+            horizontal: 8,
+            vertical: 10,
           ),
-          selectedColor: AppColors.infoSurface,
-          backgroundColor: card,
+          side: BorderSide(
+            color: isSelected ? colors.primary : colors.outline,
+          ),
+          selectedColor: colors.primaryContainer,
+          backgroundColor: colors.surface,
+          labelStyle: TextStyle(
+            color: isSelected
+                ? colors.onPrimaryContainer
+                : colors.onSurface,
+          ),
         );
       }).toList(),
     );
@@ -802,8 +812,11 @@ class TimelineEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
     final isDone = state == 'done';
     final isLate = state == 'late';
+
     final stateLabel = isDone
         ? 'Completed'
         : isLate
@@ -811,6 +824,12 @@ class TimelineEntry extends StatelessWidget {
             : state == 'active'
                 ? 'Active'
                 : 'Pending';
+
+    final indicatorColor = isDone
+        ? colors.primary
+        : isLate
+            ? colors.error
+            : colors.outline;
 
     return MergeSemantics(
       child: Semantics(
@@ -825,10 +844,10 @@ class TimelineEntry extends StatelessWidget {
                   height: 26,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: isDone ? ink : paper,
-                    border: Border.all(
-                      color: isDone ? ink : AppColors.borderStrong,
-                    ),
+                    color: isDone
+                        ? colors.primary
+                        : colors.surfaceContainerHighest,
+                    border: Border.all(color: indicatorColor),
                   ),
                   child: Icon(
                     isDone
@@ -837,7 +856,9 @@ class TimelineEntry extends StatelessWidget {
                             ? Icons.priority_high
                             : Icons.circle,
                     size: 13,
-                    color: isDone ? Colors.white : AppColors.textSecondary,
+                    color: isDone
+                        ? colors.onPrimary
+                        : indicatorColor,
                   ),
                 ),
               ),
@@ -848,18 +869,29 @@ class TimelineEntry extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
+                        color: colors.onSurface,
                       ),
                     ),
-                    Text(subtitle, style: subStyle),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.4,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
                   ],
                 ),
               ),
               if (tag != null)
-                BadgeX(tag!, danger: isLate, dark: state == 'active'),
+                BadgeX(
+                  tag!,
+                  danger: isLate,
+                  dark: state == 'active',
+                ),
             ],
           ),
         ),
@@ -876,6 +908,8 @@ class DropdownField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
     return DropdownButtonFormField<String>(
       initialValue: items.isEmpty ? null : items.first,
       isExpanded: true,
@@ -883,11 +917,18 @@ class DropdownField extends StatelessWidget {
           .map(
             (item) => DropdownMenuItem(
               value: item,
-              child: Text(item, style: const TextStyle(fontSize: 13)),
+              child: Text(
+                item,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: colors.onSurface,
+                ),
+              ),
             ),
           )
           .toList(),
       onChanged: (_) {},
+      dropdownColor: colors.surface,
       decoration: InputDecoration(
         isDense: true,
         labelText: label,
@@ -907,6 +948,8 @@ class AttachmentTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
     return MergeSemantics(
       child: Semantics(
         label: 'Attachment: $label',
@@ -914,21 +957,26 @@ class AttachmentTile extends StatelessWidget {
           margin: const EdgeInsets.symmetric(vertical: 7),
           padding: const EdgeInsets.all(11),
           decoration: BoxDecoration(
-            border: Border.all(color: line),
+            color: colors.surface,
+            border: Border.all(color: colors.outlineVariant),
             borderRadius: BorderRadius.circular(5),
           ),
           child: Row(
             children: [
-              const ExcludeSemantics(
-                child: Icon(Icons.attach_file, size: 18),
+              ExcludeSemantics(
+                child: Icon(
+                  Icons.attach_file,
+                  size: 18,
+                  color: colors.onSurfaceVariant,
+                ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
-                    color: AppColors.textSecondary,
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
               ),
@@ -1193,7 +1241,14 @@ class _SwitchTileState extends State<SwitchTile> {
                     color: colors.onSurface,
                   ),
                 ),
-                Text(widget.subtitle, style: subStyle),
+                Text(
+                  widget.subtitle,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
               ],
             ),
           ),
@@ -1231,7 +1286,16 @@ class DetailLine extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(child: Text(label, style: subStyle)),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
@@ -1431,11 +1495,11 @@ Future<bool> showConfirmDialog(
           ),
           FilledButton(
             style: destructive
-                ? FilledButton.styleFrom(
-                    backgroundColor: AppColors.danger,
-                    foregroundColor: Colors.white,
-                  )
-                : null,
+              ? FilledButton.styleFrom(
+                  backgroundColor: Theme.of(dialogContext).colorScheme.error,
+                  foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+                )
+              : null,
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(confirmLabel),
           ),

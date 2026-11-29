@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/api_service.dart';
-import '../theme/app_colors.dart';
 
 class ProfessorOtpPage extends StatefulWidget {
   final VoidCallback onVerified;
@@ -173,9 +172,10 @@ class _ProfessorOtpPageState extends State<ProfessorOtpPage> {
   @override
   Widget build(BuildContext context) {
     final isBusy = _isRequesting || _isVerifying;
+    final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: colors.surface,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -190,7 +190,7 @@ class _ProfessorOtpPageState extends State<ProfessorOtpPage> {
                     height: 58,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: const Color(0xFF0A2342),
+                      color: colors.primary,
                       borderRadius: BorderRadius.circular(15),
                     ),
                     child: const Icon(
@@ -202,36 +202,36 @@ class _ProfessorOtpPageState extends State<ProfessorOtpPage> {
 
                   const SizedBox(height: 28),
 
-                  const Text(
+                  Text(
                     'Professor Verification',
                     style: TextStyle(
                       fontSize: 25,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                      color: colors.onSurface,
                     ),
                   ),
 
                   const SizedBox(height: 10),
 
-                  const Text(
+                  Text(
                     'An additional verification step is required '
                     'before you can access the Professor workspace. '
                     'Enter the 6-digit code sent to your registered email.',
                     style: TextStyle(
                       fontSize: 14,
                       height: 1.5,
-                      color: AppColors.textSecondary,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
 
                   const SizedBox(height: 30),
 
-                  const Text(
+                  Text(
                     'Verification code',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+                      color: colors.onSurface,
                     ),
                   ),
 
@@ -279,8 +279,8 @@ class _ProfessorOtpPageState extends State<ProfessorOtpPage> {
                         ? null
                         : _verifyCode,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0A2342),
-                        foregroundColor: Colors.white,
+                        backgroundColor: colors.primary,
+                        foregroundColor: colors.onPrimary,
                       ),
                       child: _isVerifying
                           ? const SizedBox(
@@ -337,32 +337,46 @@ class _MessagePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isError ? AppColors.danger : AppColors.success;
+    final colors = Theme.of(context).colorScheme;
+
+    final foreground = isError
+        ? colors.error
+        : colors.primary;
 
     final background = isError
-        ? AppColors.dangerSurface
-        : AppColors.successSurface;
+        ? colors.errorContainer
+        : colors.primaryContainer;
+
+    final textColor = isError
+        ? colors.onErrorContainer
+        : colors.onPrimaryContainer;
 
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color),
+        border: Border.all(color: foreground),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            isError ? Icons.error_outline : Icons.check_circle_outline,
-            color: color,
+            isError
+                ? Icons.error_outline
+                : Icons.check_circle_outline,
+            color: foreground,
             size: 19,
           ),
           const SizedBox(width: 9),
           Expanded(
             child: Text(
               message,
-              style: TextStyle(color: color, fontSize: 13, height: 1.4),
+              style: TextStyle(
+                color: textColor,
+                fontSize: 13,
+                height: 1.4,
+              ),
             ),
           ),
         ],

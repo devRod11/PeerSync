@@ -249,6 +249,7 @@ Future<void> _printAuthenticatedIdToken(String role) async {
   @override
   Widget build(BuildContext context) {
     final emailLabel = 'Email or ${role.toLowerCase()} ID';
+    final colors = Theme.of(context).colorScheme;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(26, 38, 26, 24),
@@ -266,7 +267,7 @@ Future<void> _printAuthenticatedIdToken(String role) async {
                     width: 52,
                     height: 52,
                     decoration: BoxDecoration(
-                      color: ink,
+                      color: colors.primary,
                       borderRadius: BorderRadius.circular(13),
                     ),
                     alignment: Alignment.center,
@@ -282,12 +283,12 @@ Future<void> _printAuthenticatedIdToken(String role) async {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text(
+                  Text(
                     'PeerSync',
                     style: TextStyle(
                       fontSize: 26,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                      color: colors.onSurface,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -305,14 +306,14 @@ Future<void> _printAuthenticatedIdToken(String role) async {
 
               Semantics(
                 header: true,
-                child: const Text(
-                  'Welcome back',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
+                child: Text(
+                    'Welcome Back',
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w700,
+                      color: colors.onSurface,
+                    ),
                   ),
-                ),
               ),
               const SizedBox(height: 5),
               const Text(
@@ -390,7 +391,7 @@ Future<void> _printAuthenticatedIdToken(String role) async {
                         showPassword
                             ? Icons.visibility_off_outlined
                             : Icons.visibility_outlined,
-                        color: AppColors.textSecondary,
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -413,12 +414,12 @@ Future<void> _printAuthenticatedIdToken(String role) async {
                             });
                           },
                         ),
-                        const ExcludeSemantics(
+                        ExcludeSemantics(
                           child: Text(
                             'Remember me',
                             style: TextStyle(
                               fontSize: 13,
-                              color: AppColors.textPrimary,
+                              color: colors.onSurface,
                             ),
                           ),
                         ),
@@ -450,24 +451,24 @@ Future<void> _printAuthenticatedIdToken(String role) async {
                     child: Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppColors.dangerSurface,
+                        color: colors.errorContainer,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppColors.danger),
+                        border: Border.all(color: colors.error),
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.error_outline,
                             size: 18,
-                            color: AppColors.danger,
+                            color: colors.error,
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               errorMessage!,
-                              style: const TextStyle(
-                                color: AppColors.danger,
+                              style: TextStyle(
+                                color: colors.onErrorContainer,
                                 fontSize: 13,
                                 height: 1.35,
                               ),
@@ -486,33 +487,15 @@ Future<void> _printAuthenticatedIdToken(String role) async {
                 enabled: !isLoading,
                 onPressed: _signIn,
               ),
-
-              const SizedBox(height: 13),
-
-              Center(
-                child: TextButton(
-                  onPressed: isLoading
-                      ? null
-                      : () => _showMessage(
-                          role == 'Student'
-                              ? 'Ask your professor for a class join code. '
-                                    'Self-service joining is not available yet.'
-                              : 'Accounts are created by your institution. '
-                                    'Please contact your administrator.',
-                        ),
-                  child: Text(
-                    role == 'Student' ? 'Join a class' : 'Create account',
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                ),
-              ),
-
               const SizedBox(height: 40),
 
-              const Center(
+              Center(
                 child: Text(
-                  'PeerSync Academic Workspace · v1.0',
-                  style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                  'PeerSync Academic Workspace · v5.0',
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
                 ),
               ),
             ],
