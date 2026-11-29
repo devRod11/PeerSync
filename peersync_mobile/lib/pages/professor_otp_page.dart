@@ -26,7 +26,7 @@ class _ProfessorOtpPageState extends State<ProfessorOtpPage> {
   bool _isRequesting = false;
   bool _isVerifying = false;
   bool _codeRequested = false;
-
+  bool _attemptsExhausted = false;
   int _resendSeconds = 0;
   Timer? _resendTimer;
 
@@ -89,6 +89,9 @@ class _ProfessorOtpPageState extends State<ProfessorOtpPage> {
 
       setState(() {
         _codeRequested = true;
+        _attemptsExhausted = false;
+        _codeController.clear();
+
         _successMessage =
             'A verification code has been sent to your registered email.';
       });
@@ -110,6 +113,7 @@ class _ProfessorOtpPageState extends State<ProfessorOtpPage> {
   }
 
   Future<void> _verifyCode() async {
+    if (_attemptsExhausted) return;
     final code = _codeController.text.trim();
 
     if (code.length != 6 || !RegExp(r'^\d{6}$').hasMatch(code)) {
@@ -135,8 +139,19 @@ class _ProfessorOtpPageState extends State<ProfessorOtpPage> {
     } catch (error) {
       if (!mounted) return;
 
+      final message = _readableError(error);
+      final isLocked = message.toLowerCase().contains(
+        'maximum verification attempts reached',
+      );
+
       setState(() {
-        _errorMessage = _readableError(error);
+        _errorMessage = message;
+        _successMessage = null;
+
+        if (isLocked) {
+          _attemptsExhausted = true;
+          _codeController.clear();
+        }
       });
     } finally {
       if (mounted) {
@@ -227,7 +242,7 @@ class _ProfessorOtpPageState extends State<ProfessorOtpPage> {
                     keyboardType: TextInputType.number,
                     textInputAction: TextInputAction.done,
                     autofillHints: const [AutofillHints.oneTimeCode],
-                    enabled: !isBusy && _codeRequested,
+                    enabled: !isBusy && _codeRequested && !_attemptsExhausted,
                     maxLength: 6,
                     inputFormatters: [
                       FilteringTextInputFormatter.digitsOnly,
@@ -260,7 +275,9 @@ class _ProfessorOtpPageState extends State<ProfessorOtpPage> {
                   SizedBox(
                     height: 48,
                     child: ElevatedButton(
-                      onPressed: isBusy || !_codeRequested ? null : _verifyCode,
+                      onPressed: isBusy || !_codeRequested || _attemptsExhausted
+                        ? null
+                        : _verifyCode,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF0A2342),
                         foregroundColor: Colors.white,

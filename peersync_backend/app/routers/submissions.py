@@ -2,6 +2,8 @@ from datetime import datetime, timezone
 from typing import Optional
 import io
 import os
+import xml.etree.ElementTree as ET
+import zipfile
 from urllib.parse import quote
 
 from fastapi.responses import Response
@@ -11,7 +13,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from pydantic import BaseModel, field_validator
 
 from app.database.firebase import get_firestore_client
-from app.dependencies.auth import get_current_user
+from app.dependencies.auth import get_current_user_with_role_session
 from app.services.task_status_service import recalculate_task_status
 from app.integrations.google_drive import (
     GoogleDriveOAuthError,
@@ -36,6 +38,95 @@ ALLOWED_FILE_TYPES = {
     ".csv": "text/csv",
     ".zip": "application/zip",
 }
+FILE_SIGNATURES = {
+    ".pdf": [b"%PDF-"],
+    ".doc": [b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"],
+    ".docx": [b"PK\x03\x04"],
+    ".ppt": [b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"],
+    ".pptx": [b"PK\x03\x04"],
+    ".xls": [b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"],
+    ".xlsx": [b"PK\x03\x04"],
+    ".zip": [b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08"],
+}
+
+def validate_file_signature(
+    file_content: bytes,
+    extension: str
+) -> bool:
+    """
+    Validate file contents against the expected file signature.
+
+    Text-based formats are handled separately because they
+    do not have a single reliable magic-byte signature.
+    """
+    if extension in {".txt", ".csv"}:
+        try:
+            file_content.decode("utf-8-sig")
+            return True
+        except UnicodeDecodeError:
+            return False
+
+    signatures = FILE_SIGNATURES.get(extension, [])
+
+    return any(
+        file_content.startswith(signature)
+        for signature in signatures
+    )
+
+def validate_office_document(
+    file_content: bytes,
+    extension: str
+) -> bool:
+    """
+    Check whether an Office document contains the
+    required internal ZIP entries.
+    """
+    required_entries = {
+        ".docx": {
+            "[Content_Types].xml",
+            "_rels/.rels",
+            "word/document.xml",
+        },
+        ".pptx": {
+            "[Content_Types].xml",
+            "_rels/.rels",
+            "ppt/presentation.xml",
+        },
+        ".xlsx": {
+            "[Content_Types].xml",
+            "_rels/.rels",
+            "xl/workbook.xml",
+        },
+    }
+
+    required = required_entries.get(extension)
+
+    if required is None:
+        return True
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(file_content)) as archive:
+            entries = set(archive.namelist())
+
+            if not required.issubset(entries):
+                return False
+
+            # Ensure the required XML files are readable and valid.
+            for entry in required:
+                if entry.endswith(".xml"):
+                    import xml.etree.ElementTree as ET
+                    ET.fromstring(archive.read(entry))
+
+            return True
+
+    except (
+        zipfile.BadZipFile,
+        KeyError,
+        OSError,
+        ValueError,
+        ET.ParseError,
+    ):
+        return False
 
 class SubmissionCreate(BaseModel):
     projectID: str
@@ -284,7 +375,7 @@ def get_latest_student_submission(
 @router.post("/", status_code=201)
 def create_submission(
     submission_data: SubmissionCreate,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_db()
 
@@ -417,7 +508,7 @@ async def upload_submission(
     groupID: str = Form(...),
     taskID: str = Form(...),
     file: UploadFile = File(...),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_db()
 
@@ -467,6 +558,27 @@ async def upload_submission(
             status_code=413,
             detail="File size exceeds the 25 MB limit."
         )
+
+    # Validate actual file contents against the declared extension.
+    if not validate_file_signature(file_content, extension):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "The uploaded file content does not match "
+                "its declared file type."
+            )
+        )
+
+    # Validate the internal structure of Office documents.
+    if extension in {".docx", ".pptx", ".xlsx"}:
+        if not validate_office_document(file_content, extension):
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "The uploaded Office document is invalid "
+                    "or has an incorrect file structure."
+                )
+            )
 
     # Validate project.
     get_project_or_404(db, projectID)
@@ -611,7 +723,7 @@ def get_submissions(
     projectID: Optional[str] = Query(default=None),
     groupID: Optional[str] = Query(default=None),
     taskID: Optional[str] = Query(default=None),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_db()
 
@@ -657,7 +769,7 @@ def get_submissions(
 @router.get("/{submission_id}")
 def get_submission(
     submission_id: str,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_db()
 
@@ -682,7 +794,7 @@ def get_submission(
 @router.get("/{submission_id}/download")
 def download_submission(
     submission_id: str,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_db()
 
@@ -758,7 +870,7 @@ def download_submission(
 def review_submission(
     submission_id: str,
     review_data: SubmissionReview,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_db()
 
@@ -827,7 +939,7 @@ def review_submission(
 @router.delete("/{submission_id}")
 def delete_submission(
     submission_id: str,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_db()
 

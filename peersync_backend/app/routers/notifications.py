@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.database.firebase import get_firestore_client
-from app.dependencies.auth import get_current_user
+from app.dependencies.auth import get_current_user_with_role_session
 from app.services.push_service import DEVICE_TOKENS_COLLECTION
 
 router = APIRouter(
@@ -87,7 +87,7 @@ def format_notification(notification_id: str, data: dict):
 @router.get("/")
 def get_notifications(
     isRead: Optional[bool] = Query(default=None),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_db()
     user_id = get_user_id(current_user)
@@ -130,7 +130,7 @@ def get_notifications(
 @router.post("/devices", status_code=201)
 def register_device(
     registration: DeviceRegistration,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     """Register (or refresh) an FCM token for the authenticated user.
 
@@ -175,7 +175,7 @@ def register_device(
 @router.delete("/devices/{token}")
 def unregister_device(
     token: str,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     """Remove a push token, for example on sign-out.
 
@@ -205,7 +205,7 @@ def unregister_device(
 @router.get("/{notification_id}")
 def get_notification(
     notification_id: str,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_db()
     user_id = get_user_id(current_user)
@@ -229,7 +229,7 @@ def get_notification(
 
 @router.patch("/read-all")
 def mark_all_notifications_as_read(
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_db()
     user_id = get_user_id(current_user)
@@ -262,7 +262,7 @@ def mark_all_notifications_as_read(
 def update_notification_read_status(
     notification_id: str,
     update_data: NotificationReadUpdate,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_db()
     user_id = get_user_id(current_user)
@@ -294,7 +294,7 @@ def update_notification_read_status(
 @router.delete("/{notification_id}")
 def delete_notification(
     notification_id: str,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_db()
     user_id = get_user_id(current_user)

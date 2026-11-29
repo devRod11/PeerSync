@@ -93,7 +93,17 @@ def verify_professor_otp_endpoint(
             submitted_code=request.code
         )
 
-        if not verified:
+        if verified == "locked":
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=(
+                    "Maximum verification attempts reached. "
+                    "Please wait for the resend cooldown to expire "
+                    "before requesting another code."
+                )
+            )
+
+        if verified != "verified":
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or expired verification code."

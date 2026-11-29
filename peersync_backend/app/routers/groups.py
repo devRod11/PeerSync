@@ -6,7 +6,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from pydantic import BaseModel, Field
 
 from app.database.firebase import get_firestore_client
-from app.dependencies.auth import get_current_user, require_professor
+from app.dependencies.auth import (get_current_user_with_role_session, require_professor,)
 
 router = APIRouter(prefix="/groups", tags=["Groups"])
 
@@ -332,7 +332,7 @@ def create_group(
 
 @router.get("/")
 def get_groups(
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_firestore_client()
     groups = []
@@ -471,7 +471,7 @@ def get_available_students(
 @router.get("/{group_id}")
 def get_group(
     group_id: str,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_firestore_client()
 

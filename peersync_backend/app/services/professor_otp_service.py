@@ -96,15 +96,19 @@ def issue_professor_otp(uid: str, email: str) -> dict:
     }
 
 
+
 def verify_professor_otp(
     uid: str,
     submitted_code: str
-) -> bool:
+) -> str:
     """
     Verify a Professor OTP using a Firestore transaction.
 
-    Enforces expiration and attempt limits atomically.
-    Successfully verified OTPs are consumed and cannot be reused.
+    Returns:
+        verified: OTP successfully verified.
+        invalid: Incorrect or malformed OTP.
+        expired: Missing or expired challenge.
+        locked: Maximum verification attempts reached.
     """
 
     if (
@@ -112,7 +116,7 @@ def verify_professor_otp(
         or len(submitted_code) != OTP_LENGTH
         or not submitted_code.isdigit()
     ):
-        return False
+        return "invalid"
 
     db = get_firestore_client()
 
@@ -130,7 +134,7 @@ def verify_professor_otp(
         )
 
         if not challenge.exists:
-            return False
+            return "expired"
 
         data = challenge.to_dict() or {}
 
@@ -146,17 +150,16 @@ def verify_professor_otp(
             or not isinstance(expected_hash, str)
         ):
             transaction.delete(challenge_ref)
-            return False
+            return "expired"
 
         try:
             attempts = int(attempts)
         except (TypeError, ValueError):
             transaction.delete(challenge_ref)
-            return False
+            return "expired"
 
         if attempts >= settings.professor_otp_max_attempts:
-            transaction.delete(challenge_ref)
-            return False
+            return "locked"
 
         submitted_hash = _get_otp_hash(
             uid,
@@ -169,19 +172,19 @@ def verify_professor_otp(
         ):
             next_attempt = attempts + 1
 
-            if next_attempt >= settings.professor_otp_max_attempts:
-                transaction.delete(challenge_ref)
-            else:
-                transaction.update(
-                    challenge_ref,
-                    {"attempts": next_attempt}
-                )
+            transaction.update(
+                challenge_ref,
+                {"attempts": next_attempt}
+            )
 
-            return False
+            if next_attempt >= settings.professor_otp_max_attempts:
+                return "locked"
+
+            return "invalid"
 
         # Consume the OTP after successful verification.
         transaction.delete(challenge_ref)
 
-        return True
+        return "verified"
 
     return verify_transaction(transaction)

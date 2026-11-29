@@ -6,7 +6,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from pydantic import BaseModel, field_validator
 
 from app.database.firebase import get_firestore_client
-from app.dependencies.auth import get_current_user
+from app.dependencies.auth import get_current_user_with_role_session
 from app.services.notification_service import (
     create_announcement_notifications,
     delete_announcement_notifications,
@@ -318,7 +318,7 @@ def verify_announcement_access(
 @router.post("/", status_code=201)
 def create_announcement(
     announcement_data: AnnouncementCreate,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_db()
 
@@ -386,7 +386,7 @@ def create_announcement(
 def get_announcements(
     projectID: Optional[str] = Query(default=None),
     groupID: Optional[str] = Query(default=None),
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_db()
 
@@ -487,7 +487,7 @@ def get_announcements(
 @router.get("/{announcement_id}")
 def get_announcement(
     announcement_id: str,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_db()
 
@@ -513,7 +513,7 @@ def get_announcement(
 def update_announcement(
     announcement_id: str,
     announcement_data: AnnouncementUpdate,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_db()
 
@@ -595,7 +595,7 @@ def update_announcement(
 @router.delete("/{announcement_id}")
 def delete_announcement(
     announcement_id: str,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_db()
 

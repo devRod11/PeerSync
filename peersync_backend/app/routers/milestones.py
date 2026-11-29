@@ -7,7 +7,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from pydantic import BaseModel, Field, field_validator
 
 from app.database.firebase import get_firestore_client
-from app.dependencies.auth import (get_current_user, require_professor,)
+from app.dependencies.auth import (get_current_user_with_role_session, require_professor,)
 from app.services.calendar_sync_service import (
     sync_resource_calendar_events,
     delete_resource_calendar_events,
@@ -296,7 +296,7 @@ def create_milestone(
 def get_milestones(
     projectID: Optional[str] = None,
     groupID: Optional[str] = None,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_firestore_client()
 
@@ -354,7 +354,7 @@ def get_milestones(
 @router.get("/{milestone_id}")
 def get_milestone(
     milestone_id: str,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_firestore_client()
 

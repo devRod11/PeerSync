@@ -7,7 +7,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from pydantic import BaseModel, Field, field_validator
 
 from app.database.firebase import get_firestore_client
-from app.dependencies.auth import get_current_user
+from app.dependencies.auth import get_current_user_with_role_session
 from app.services.notification_service import create_task_assignment_notifications
 from app.services.push_service import send_task_assignment_push
 from app.services.task_status_service import recalculate_task_status
@@ -374,7 +374,7 @@ def delete_task_calendar_safely(task_id: str):
 @router.post("/", status_code=201)
 def create_task(
     task_data: TaskCreate,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_firestore_client()
 
@@ -482,7 +482,7 @@ def get_tasks(
     projectID: Optional[str] = None,
     groupID: Optional[str] = None,
     milestoneID: Optional[str] = None,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_firestore_client()
 
@@ -525,7 +525,7 @@ def get_tasks(
 @router.get("/{task_id}")
 def get_task(
     task_id: str,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_firestore_client()
 
@@ -546,7 +546,7 @@ def get_task(
 def update_task(
     task_id: str,
     update_data: TaskUpdate,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_firestore_client()
 
@@ -671,7 +671,7 @@ def update_task(
 @router.delete("/{task_id}")
 def delete_task(
     task_id: str,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_firestore_client()
 

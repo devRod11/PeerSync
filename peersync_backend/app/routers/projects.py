@@ -4,10 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
 from app.database.firebase import get_firestore_client
-from app.dependencies.auth import (
-    get_current_user,
-    require_professor,
-)
+from app.dependencies.auth import (get_current_user_with_role_session, require_professor,)
 
 router = APIRouter(
     prefix="/projects",
@@ -74,13 +71,13 @@ def student_can_access_project(db, student_id: str, project_id: str):
 
     memberships = (
         db.collection("group_members")
-        .where("studentId", "==", student_id)
+        .where("studentID", "==", student_id)
         .get()
     )
 
     for membership in memberships:
         membership_data = membership.to_dict() or {}
-        group_id = membership_data.get("groupId")
+        group_id = membership_data.get("groupID")
 
         if not group_id:
             continue
@@ -96,7 +93,7 @@ def student_can_access_project(db, student_id: str, project_id: str):
 
         group_data = group_document.to_dict() or {}
 
-        if str(group_data.get("projectId")) == project_id:
+        if str(group_data.get("projectID")) == project_id:
             return True
 
     return False
@@ -169,7 +166,7 @@ def create_project(
 
 @router.get("/")
 def get_projects(
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_firestore_client()
 
@@ -193,7 +190,7 @@ def get_projects(
 
     memberships = (
         db.collection("group_members")
-        .where("studentId", "==", current_user["uid"])
+        .where("studentID", "==", current_user["uid"])
         .get()
     )
 
@@ -201,7 +198,7 @@ def get_projects(
 
     for membership in memberships:
         membership_data = membership.to_dict() or {}
-        group_id = membership_data.get("groupId")
+        group_id = membership_data.get("groupID")
 
         if not group_id:
             continue
@@ -214,7 +211,7 @@ def get_projects(
 
         if group_document.exists:
             group_data = group_document.to_dict() or {}
-            project_id = group_data.get("projectId")
+            project_id = group_data.get("projectID")
 
             if project_id:
                 accessible_project_ids.add(str(project_id))
@@ -241,7 +238,7 @@ def get_projects(
 @router.get("/{project_id}")
 def get_project(
     project_id: str,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_firestore_client()
 

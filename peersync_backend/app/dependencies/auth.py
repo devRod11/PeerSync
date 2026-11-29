@@ -148,6 +148,52 @@ def require_professor(
 
     return current_user
 
+def get_current_user_with_role_session(
+    current_user: dict = Depends(get_current_user),
+    professor_session: str | None = Header(
+        default=None,
+        alias="X-Professor-OTP-Session"
+    )
+):
+    """
+    Require a valid Professor OTP session for Professors,
+    while preserving normal authenticated access for Students.
+
+    Use for endpoints shared by Professors and Students.
+    """
+
+    if current_user["role"] == "student":
+        return current_user
+
+    if current_user["role"] == "professor":
+        try:
+            session_valid = validate_professor_session(
+                uid=current_user["uid"],
+                session_token=professor_session
+            )
+
+        except Exception:
+            logger.exception(
+                "Professor session validation failed."
+            )
+
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Unable to verify Professor session."
+            ) from None
+
+        if not session_valid:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Professor OTP verification is required."
+            )
+
+        return current_user
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="User role is not authorized."
+    )
 
 def require_student(
     current_user: dict = Depends(get_current_user)
