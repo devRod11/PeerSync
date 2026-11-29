@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     firebase_credentials_path: str
 
     # CORS configuration
-    cors_allow_origins: str = "*"
+    cors_allow_origins: str = "*, https://peersync-frontend-jznq.onrender.com"
 
     # Google Drive OAuth 2.0 configuration
     google_drive_client_id: str | None = None
