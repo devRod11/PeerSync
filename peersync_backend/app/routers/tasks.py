@@ -332,6 +332,16 @@ def format_task(doc):
     data["id"] = doc.id
     return data
 
+def chunked(values: list[str], chunk_size: int = 30):
+    """
+    Split values into batches for Firestore queries.
+
+    Firestore supports up to 30 comparison values for
+    'in' and 'array_contains_any' queries.
+    """
+    for index in range(0, len(values), chunk_size):
+        yield values[index:index + chunk_size]
+
 def sync_task_calendar_safely(task_id: str, task: dict):
     """Synchronize task events without interrupting task operations."""
 
@@ -485,36 +495,139 @@ def get_tasks(
     current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_firestore_client()
+    tasks_ref = db.collection("tasks")
+    docs_by_id = {}
 
-    task_docs = db.collection("tasks").stream()
+    role = current_user["role"]
+    user_id = current_user["uid"]
 
-    results = []
+    # PROFESSOR: retrieve tasks only from projects they own.
+    if role == "professor":
+        projects_query = db.collection("projects").where(
+            filter=FieldFilter("professorID", "==", user_id)
+        )
 
-    for doc in task_docs:
-        task = doc.to_dict()
+        owned_project_ids = [
+            doc.id for doc in projects_query.stream()
+        ]
 
-        if projectID and task.get("projectID") != projectID:
-            continue
+        if projectID:
+            if projectID not in owned_project_ids:
+                return {"total": 0, "tasks": []}
 
-        if groupID and task.get("groupID") != groupID:
-            continue
+            owned_project_ids = [projectID]
 
-        if milestoneID and task.get("milestoneID") != milestoneID:
-            continue
-
-        try:
-            verify_task_access(
-                db,
-                task,
-                current_user
+        for project_batch in chunked(owned_project_ids):
+            query = tasks_ref.where(
+                filter=FieldFilter("projectID", "in", project_batch)
             )
-        except HTTPException:
-            continue
 
-        results.append(format_task(doc))
+            if groupID:
+                query = query.where(
+                    filter=FieldFilter("groupID", "==", groupID)
+                )
+
+            if milestoneID:
+                query = query.where(
+                    filter=FieldFilter("milestoneID", "==", milestoneID)
+                )
+
+            for doc in query.stream():
+                docs_by_id[doc.id] = doc
+
+    # STUDENT: retrieve tasks based on their group role or assignment.
+    elif role == "student":
+        memberships = db.collection("group_members").where(
+            filter=FieldFilter("studentID", "==", user_id)
+        ).stream()
+
+        student_group_ids = set()
+
+        for membership in memberships:
+            membership_data = membership.to_dict()
+            membership_group_id = membership_data.get("groupID")
+
+            if membership_group_id:
+                student_group_ids.add(membership_group_id)
+
+        # Apply the optional group filter.
+        if groupID:
+            student_group_ids.intersection_update({groupID})
+
+        # Group Leaders can access all tasks in their own groups.
+        leader_group_ids = set()
+
+        for student_group_id in student_group_ids:
+            group_doc = (
+                db.collection("groups")
+                .document(student_group_id)
+                .get()
+            )
+
+            if (
+                group_doc.exists
+                and group_doc.to_dict().get("leaderID") == user_id
+            ):
+                leader_group_ids.add(student_group_id)
+
+        # Retrieve tasks for groups led by this Student.
+        for group_batch in chunked(sorted(leader_group_ids)):
+            query = tasks_ref.where(
+                filter=FieldFilter("groupID", "in", group_batch)
+            )
+
+            if projectID:
+                query = query.where(
+                    filter=FieldFilter("projectID", "==", projectID)
+                )
+
+            if milestoneID:
+                query = query.where(
+                    filter=FieldFilter("milestoneID", "==", milestoneID)
+                )
+
+            for doc in query.stream():
+                docs_by_id[doc.id] = doc
+
+        # Regular Students can only access tasks assigned to them.
+        assigned_query = tasks_ref.where(
+            filter=FieldFilter("assignedTo", "array_contains", user_id)
+        )
+
+        if projectID:
+            assigned_query = assigned_query.where(
+                filter=FieldFilter("projectID", "==", projectID)
+            )
+
+        if groupID:
+            assigned_query = assigned_query.where(
+                filter=FieldFilter("groupID", "==", groupID)
+            )
+
+        if milestoneID:
+            assigned_query = assigned_query.where(
+                filter=FieldFilter("milestoneID", "==", milestoneID)
+            )
+
+        for doc in assigned_query.stream():
+            docs_by_id[doc.id] = doc
+
+    else:
+        raise HTTPException(
+            status_code=403,
+            detail="User role is not authorized."
+        )
+
+    results = [
+        format_task(doc)
+        for doc in docs_by_id.values()
+    ]
 
     results.sort(
-        key=lambda item: item.get("dueDate", datetime.max.replace(tzinfo=timezone.utc))
+        key=lambda item: item.get(
+            "dueDate",
+            datetime.max.replace(tzinfo=timezone.utc)
+        )
     )
 
     return {

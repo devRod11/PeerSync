@@ -212,7 +212,15 @@ def process_due_email_digests(db):
     }
 
     digest_documents = (
-        db.collection(DIGEST_COLLECTION).stream()
+        db.collection(DIGEST_COLLECTION)
+        .where(
+            filter=FieldFilter(
+                "nextDigestAt",
+                "<=",
+                now
+            )
+        )
+        .stream()
     )
 
     for digest_document in digest_documents:

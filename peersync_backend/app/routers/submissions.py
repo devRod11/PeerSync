@@ -343,6 +343,15 @@ def format_submission(submission_id: str, data: dict):
         "taskID": data.get("taskID")
     }
 
+def chunked(values: list[str], chunk_size: int = 30):
+    """
+    Split values into batches for Firestore queries.
+
+    Firestore supports up to 30 comparison values for
+    'in' and 'array_contains_any' queries.
+    """
+    for index in range(0, len(values), chunk_size):
+        yield values[index:index + chunk_size]
 
 def get_latest_student_submission(
     db,
@@ -726,34 +735,99 @@ def get_submissions(
     current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_db()
+    submissions_ref = db.collection("submissions")
 
-    submissions = []
+    user_id = get_user_id(current_user)
+    role = get_user_role(current_user)
 
-    for doc in db.collection("submissions").stream():
-        data = doc.to_dict()
+    docs_by_id = {}
 
-        # Apply optional filters.
-        if projectID and data.get("projectID") != projectID:
-            continue
-
-        if groupID and data.get("groupID") != groupID:
-            continue
-
-        if taskID and data.get("taskID") != taskID:
-            continue
-
-        try:
-            verify_submission_access(
-                db,
-                data,
-                current_user
-            )
-        except HTTPException:
-            continue
-
-        submissions.append(
-            format_submission(doc.id, data)
+    # PROFESSOR: retrieve submissions only from owned projects.
+    if role == "professor":
+        projects_query = db.collection("projects").where(
+            filter=FieldFilter("professorID", "==", user_id)
         )
+
+        owned_project_ids = [
+            doc.id for doc in projects_query.stream()
+        ]
+
+        if projectID:
+            if projectID not in owned_project_ids:
+                return {"total": 0, "submissions": []}
+
+            owned_project_ids = [projectID]
+
+        for project_batch in chunked(owned_project_ids):
+            query = submissions_ref.where(
+                filter=FieldFilter("projectID", "in", project_batch)
+            )
+
+            if groupID:
+                query = query.where(
+                    filter=FieldFilter("groupID", "==", groupID)
+                )
+
+            if taskID:
+                query = query.where(
+                    filter=FieldFilter("taskID", "==", taskID)
+                )
+
+            for doc in query.stream():
+                docs_by_id[doc.id] = doc
+
+    # STUDENT: retrieve only their own submissions
+    # from groups where they currently have membership.
+    elif role == "student":
+        memberships = db.collection("group_members").where(
+            filter=FieldFilter("studentID", "==", user_id)
+        ).stream()
+
+        student_group_ids = set()
+
+        for membership in memberships:
+            membership_data = membership.to_dict()
+            membership_group_id = membership_data.get("groupID")
+
+            if membership_group_id:
+                student_group_ids.add(membership_group_id)
+
+        if groupID:
+            student_group_ids.intersection_update({groupID})
+
+        if not student_group_ids:
+            return {"total": 0, "submissions": []}
+
+        for group_batch in chunked(sorted(student_group_ids)):
+            query = submissions_ref.where(
+                filter=FieldFilter("submittedBy", "==", user_id)
+            ).where(
+                filter=FieldFilter("groupID", "in", group_batch)
+            )
+
+            if projectID:
+                query = query.where(
+                    filter=FieldFilter("projectID", "==", projectID)
+                )
+
+            if taskID:
+                query = query.where(
+                    filter=FieldFilter("taskID", "==", taskID)
+                )
+
+            for doc in query.stream():
+                docs_by_id[doc.id] = doc
+
+    else:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorized to access submissions."
+        )
+
+    submissions = [
+        format_submission(doc.id, doc.to_dict())
+        for doc in docs_by_id.values()
+    ]
 
     submissions.sort(
         key=lambda item: item.get("submittedAt")

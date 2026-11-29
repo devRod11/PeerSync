@@ -169,6 +169,16 @@ def format_announcement(announcement_id: str, data: dict):
         "updatedAt": data.get("updatedAt")
     }
 
+def chunked(values: list[str], chunk_size: int = 30):
+    """
+    Split values into batches for Firestore queries.
+
+    Firestore supports up to 30 comparison values for
+    'in' and 'array_contains_any' queries.
+    """
+    for index in range(0, len(values), chunk_size):
+        yield values[index:index + chunk_size]
+
 def verify_professor_project_access(
     db,
     project_id: str,
@@ -393,85 +403,148 @@ def get_announcements(
     user_id = get_user_id(current_user)
     role = get_user_role(current_user)
 
-    announcements = []
+    announcements_ref = db.collection("announcements")
+    docs_by_id = {}
 
-    for doc in db.collection("announcements").stream():
-        data = doc.to_dict()
+    # PROFESSOR: retrieve announcements only from owned projects.
+    if role == "professor":
+        projects = db.collection("projects").where(
+            filter=FieldFilter("professorID", "==", user_id)
+        ).stream()
 
-        if projectID and data.get("projectID") != projectID:
-            continue
+        owned_project_ids = [
+            project.id for project in projects
+        ]
 
+        if projectID:
+            if projectID not in owned_project_ids:
+                return {"total": 0, "announcements": []}
+
+            owned_project_ids = [projectID]
+
+        # A group filter must refer to a group in an owned project.
         if groupID:
-            requested_group = (
+            group_doc = (
                 db.collection("groups")
                 .document(groupID)
                 .get()
             )
 
             if (
-                not requested_group.exists
-                or requested_group.to_dict().get("projectID")
-                != data.get("projectID")
+                not group_doc.exists
+                or group_doc.to_dict().get("projectID")
+                not in owned_project_ids
             ):
-                continue
+                return {"total": 0, "announcements": []}
 
-            target_groups = data.get("groupID") or []
-
-            if (
-                data.get("targetType") == "group"
-                and groupID not in target_groups
-            ):
-                continue
-
-        if role == "professor":
-            try:
-                verify_professor_project_access(
-                    db,
-                    data["projectID"],
-                    user_id
+        for project_batch in chunked(owned_project_ids):
+            query = announcements_ref.where(
+                filter=FieldFilter(
+                    "projectID", "in", project_batch
                 )
-            except HTTPException:
-                continue
-
-        elif role == "student":
-            if not student_can_view_announcement(
-                db,
-                data,
-                user_id
-            ):
-                continue
-
-            # If a group filter is supplied, make sure the
-            # student belongs to that group.
-            if groupID:
-                membership = (
-                    db.collection("group_members")
-                    .where(
-                        filter=FieldFilter(
-                            "groupID", "==", groupID
-                        )
-                    )
-                    .where(
-                        filter=FieldFilter(
-                            "studentID", "==", user_id
-                        )
-                    )
-                    .limit(1)
-                    .get()
-                )
-
-                if not membership:
-                    continue
-
-        else:
-            raise HTTPException(
-                status_code=403,
-                detail="You are not authorized to view announcements."
             )
 
-        announcements.append(
-            format_announcement(doc.id, data)
+            if groupID:
+                # Include project-wide announcements and announcements
+                # specifically targeting this group.
+                for doc in query.stream():
+                    data = doc.to_dict()
+
+                    if (
+                        data.get("targetType") == "project"
+                        or groupID in (data.get("groupID") or [])
+                    ):
+                        docs_by_id[doc.id] = doc
+            else:
+                for doc in query.stream():
+                    docs_by_id[doc.id] = doc
+
+    # STUDENT: retrieve announcements only from current groups.
+    elif role == "student":
+        memberships = db.collection("group_members").where(
+            filter=FieldFilter("studentID", "==", user_id)
+        ).stream()
+
+        student_group_ids = {
+            membership.to_dict().get("groupID")
+            for membership in memberships
+            if membership.to_dict().get("groupID")
+        }
+
+        if groupID:
+            if groupID not in student_group_ids:
+                return {"total": 0, "announcements": []}
+
+            student_group_ids = {groupID}
+
+        if not student_group_ids:
+            return {"total": 0, "announcements": []}
+
+        # Resolve the projects associated with the student's groups.
+        student_project_ids = set()
+
+        for group_batch in chunked(sorted(student_group_ids)):
+            groups = db.collection("groups").where(
+                filter=FieldFilter(
+                    "__name__", "in", group_batch
+                )
+            ).stream()
+
+            for group in groups:
+                project_id = group.to_dict().get("projectID")
+
+                if project_id:
+                    student_project_ids.add(project_id)
+
+        if projectID:
+            if projectID not in student_project_ids:
+                return {"total": 0, "announcements": []}
+
+            student_project_ids = {projectID}
+
+        # Collect project-wide announcements for the student's projects.
+        for project_batch in chunked(sorted(student_project_ids)):
+            query = announcements_ref.where(
+                filter=FieldFilter(
+                    "projectID", "in", project_batch
+                )
+            ).where(
+                filter=FieldFilter(
+                    "targetType", "==", "project"
+                )
+            )
+
+            for doc in query.stream():
+                docs_by_id[doc.id] = doc
+
+        # Collect group-targeted announcements for the student's groups.
+        for group_batch in chunked(sorted(student_group_ids)):
+            query = announcements_ref.where(
+                filter=FieldFilter(
+                    "groupID", "array_contains_any", group_batch
+                )
+            )
+
+            if projectID:
+                query = query.where(
+                    filter=FieldFilter(
+                        "projectID", "==", projectID
+                    )
+                )
+
+            for doc in query.stream():
+                docs_by_id[doc.id] = doc
+
+    else:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorized to view announcements."
         )
+
+    announcements = [
+        format_announcement(doc.id, doc.to_dict())
+        for doc in docs_by_id.values()
+    ]
 
     announcements.sort(
         key=lambda item: item.get("createdAt")

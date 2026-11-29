@@ -184,6 +184,15 @@ def get_milestone_student_uids(db, group_ids):
 
     return list(student_uids)
 
+def chunked(values: list[str], chunk_size: int = 30):
+    """
+    Split values into batches for Firestore queries.
+
+    Firestore supports up to 30 comparison values for
+    'in' and 'array_contains_any' queries.
+    """
+    for index in range(0, len(values), chunk_size):
+        yield values[index:index + chunk_size]
 
 def sync_milestone_calendar_safely(db, milestone_id, milestone):
     """Synchronize milestone events without interrupting milestone operations."""
@@ -299,52 +308,91 @@ def get_milestones(
     current_user: dict = Depends(get_current_user_with_role_session)
 ):
     db = get_firestore_client()
+    milestones_ref = db.collection("milestones")
+    docs_by_id = {}
 
-    milestone_docs = db.collection("milestones").stream()
+    # PROFESSOR: retrieve only milestones belonging to the professor's projects.
+    if current_user["role"] == "professor":
+        projects_query = db.collection("projects").where(
+            filter=FieldFilter("professorID", "==", current_user["uid"])
+        )
 
-    results = []
+        owned_project_ids = [
+            doc.id for doc in projects_query.stream()
+        ]
 
-    for doc in milestone_docs:
-        milestone = doc.to_dict()
+        # Apply the optional project filter without exposing another professor's data.
+        if projectID:
+            if projectID not in owned_project_ids:
+                return {"total": 0, "milestones": []}
 
-        # Optional project filter
-        if projectID and milestone.get("projectID") != projectID:
-            continue
+            owned_project_ids = [projectID]
 
-        # Optional group filter
-        assigned_groups = milestone.get("groupID", [])
+        for project_batch in chunked(owned_project_ids):
+            query = milestones_ref.where(
+                filter=FieldFilter("projectID", "in", project_batch)
+            )
 
-        if groupID and groupID not in assigned_groups:
-            continue
-
-        if current_user["role"] == "professor":
-            # Professors can only see milestones
-            # belonging to their own projects.
-            project = db.collection("projects").document(
-                milestone.get("projectID", "")
-            ).get()
-
-            if not project.exists:
-                continue
-
-            if project.to_dict().get("professorID") != current_user["uid"]:
-                continue
-
-        elif current_user["role"] == "student":
-            # Students must belong to at least one
-            # group assigned to the milestone.
-            try:
-                verify_student_milestone_access(
-                    db,
-                    milestone,
-                    current_user["uid"]
+            if groupID:
+                query = query.where(
+                    filter=FieldFilter("groupID", "array_contains", groupID)
                 )
-            except HTTPException:
-                continue
 
-        results.append(format_milestone(doc))
+            for doc in query.stream():
+                docs_by_id[doc.id] = doc
 
-    results.sort(key=lambda item: item.get("sequence", 0))
+    # STUDENT: retrieve milestones only for groups the student belongs to.
+    elif current_user["role"] == "student":
+        memberships = db.collection("group_members").where(
+            filter=FieldFilter("studentID", "==", current_user["uid"])
+        ).stream()
+
+        student_group_ids = set()
+
+        for membership in memberships:
+            membership_data = membership.to_dict()
+            membership_group_id = membership_data.get("groupID")
+
+            if membership_group_id:
+                student_group_ids.add(membership_group_id)
+
+        if groupID:
+            student_group_ids.intersection_update({groupID})
+
+        if not student_group_ids:
+            return {"total": 0, "milestones": []}
+
+        for group_batch in chunked(sorted(student_group_ids)):
+            query = milestones_ref.where(
+                filter=FieldFilter(
+                    "groupID",
+                    "array_contains_any",
+                    group_batch
+                )
+            )
+
+            if projectID:
+                query = query.where(
+                    filter=FieldFilter("projectID", "==", projectID)
+                )
+
+            for doc in query.stream():
+                docs_by_id[doc.id] = doc
+
+    else:
+        raise HTTPException(
+            status_code=403,
+            detail="User role is not authorized."
+        )
+
+    results = [
+        format_milestone(doc)
+        for doc in docs_by_id.values()
+    ]
+
+    results.sort(
+        key=lambda item: item.get("sequence", 0)
+    )
 
     return {
         "total": len(results),
