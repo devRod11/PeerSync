@@ -7,7 +7,6 @@ import '../models/group.dart';
 import '../models/milestone.dart';
 import '../models/project.dart';
 import '../services/api_service.dart';
-import '../theme/app_colors.dart';
 import '../widgets/shared_widgets.dart';
 
 class ProfessorMilestonesPage extends StatefulWidget {

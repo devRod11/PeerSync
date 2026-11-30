@@ -5,19 +5,26 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/a11y/app_a11y.dart';
 import '../core/utils/error_messages.dart';
+import '../legal/legal_documents.dart';
+import '../services/api_service.dart';
 import '../theme/app_colors.dart';
+import '../widgets/legal_document_dialog.dart';
 import '../widgets/shared_widgets.dart';
 
 class LoginPage extends StatefulWidget {
   final ValueChanged<String> onLogin;
   final VoidCallback? onLoginAttemptStarted;
   final ValueChanged<bool>? onLoginAttemptFinished;
+  final bool initialLegalAcceptanceRequired;
+  final String? initialAuthenticatedRole;
 
   const LoginPage({
     super.key,
     required this.onLogin,
     this.onLoginAttemptStarted,
     this.onLoginAttemptFinished,
+    this.initialLegalAcceptanceRequired = false,
+    this.initialAuthenticatedRole,
   });
 
   @override
@@ -29,6 +36,11 @@ class _LoginPageState extends State<LoginPage> {
   bool remember = true;
   bool showPassword = false;
   bool isLoading = false;
+  bool isSendingReset = false;
+  bool userAgreementChecked = false;
+  bool privacyPolicyChecked = false;
+  bool requiresLegalAcceptance = false;
+  String? pendingAuthenticatedRole;
 
 /*
 Future<void> _printAuthenticatedIdToken(String role) async {
@@ -74,6 +86,15 @@ Future<void> _printAuthenticatedIdToken(String role) async {
   @override
   void initState() {
     super.initState();
+    requiresLegalAcceptance = widget.initialLegalAcceptanceRequired;
+    pendingAuthenticatedRole = widget.initialAuthenticatedRole;
+
+    if (requiresLegalAcceptance &&
+        pendingAuthenticatedRole != null) {
+      role = pendingAuthenticatedRole!;
+      errorMessage =
+          'Please agree to the User Agreement and acknowledge the Privacy Policy to continue.';
+    }
     _rememberPreferenceFuture = _loadRememberPreference();
   }
 
@@ -103,9 +124,73 @@ Future<void> _printAuthenticatedIdToken(String role) async {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  Future<void> _completeLegalAcceptance() async {
+    if (!userAgreementChecked || !privacyPolicyChecked) {
+      setState(() {
+        errorMessage =
+            'Please agree to the User Agreement and acknowledge the Privacy Policy.';
+      });
+      AppA11y.announce(context, errorMessage!);
+      return;
+    }
+
+    if (pendingAuthenticatedRole == null) {
+      setState(() {
+        errorMessage = 'Your login session has expired. Please sign in again.';
+      });
+      return;
+    }
+
+    setState(() {
+      isLoading = true;
+      errorMessage = null;
+    });
+
+    try {
+      await ApiService.saveLegalAcceptance(
+        userAgreementAccepted: true,
+        privacyPolicyAcknowledged: true,
+      );
+
+      if (!mounted) return;
+
+      final authenticatedRole = pendingAuthenticatedRole!;
+
+      setState(() {
+        requiresLegalAcceptance = false;
+        pendingAuthenticatedRole = null;
+        userAgreementChecked = false;
+        privacyPolicyChecked = false;
+      });
+
+      widget.onLogin(authenticatedRole);
+    } catch (e) {
+      if (!mounted) return;
+
+      final message = friendlyErrorMessage(e);
+
+      setState(() {
+        errorMessage = message;
+      });
+
+      AppA11y.announce(context, message);
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
+    }
+  }
+
   Future<void> _signIn() async {
     final email = emailController.text.trim();
     final password = passwordController.text;
+
+    if (requiresLegalAcceptance) {
+      await _completeLegalAcceptance();
+      return;
+    }
 
     if (email.isEmpty || password.isEmpty) {
       setState(() {
@@ -189,10 +274,20 @@ Future<void> _printAuthenticatedIdToken(String role) async {
           ? 'Professor'
           : 'Student';
 
-      //await _printAuthenticatedIdToken(authenticatedRole);
-
-      loginSucceeded = true;
-      widget.onLogin(authenticatedRole);
+      final acceptance = await ApiService.getLegalAcceptance();
+      if (acceptance['accepted'] == true) {
+        loginSucceeded = true;
+        widget.onLogin(authenticatedRole);
+      } else {
+        setState(() {
+          requiresLegalAcceptance = true;
+          pendingAuthenticatedRole = authenticatedRole;
+          userAgreementChecked = false;
+          privacyPolicyChecked = false;
+          errorMessage =
+              'Please agree to the User Agreement and acknowledge the Privacy Policy to continue.';
+        });
+      }
     } on FirebaseAuthException catch (e) {
       if (authenticatedUser != null && !loginSucceeded) {
         try {
@@ -244,6 +339,74 @@ Future<void> _printAuthenticatedIdToken(String role) async {
         widget.onLoginAttemptFinished?.call(loginSucceeded);
       }
     }
+  }
+
+  Future<void> _sendPasswordReset() async {
+    final email = emailController.text.trim();
+
+    if (email.isEmpty) {
+      _showMessage('Please enter your registered email address first.');
+      return;
+    }
+
+    if (!email.contains('@')) {
+      _showMessage('Please enter a valid email address.');
+      return;
+    }
+
+    setState(() {
+      isSendingReset = true;
+    });
+
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(
+        email: email,
+      );
+
+      if (!mounted) return;
+
+      _showMessage(
+        'If an account exists for this email, a password reset link will be sent.',
+      );
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+
+      final message = switch (e.code) {
+        'invalid-email' => 'Please enter a valid email address.',
+        'too-many-requests' =>
+          'Too many reset attempts. Please try again later.',
+        'network-request-failed' =>
+          'Network error. Check your internet connection.',
+        _ => 'Unable to send the reset email. Please try again later.',
+      };
+
+      _showMessage(message);
+    } catch (_) {
+      if (!mounted) return;
+      _showMessage('Something went wrong. Please try again later.');
+    } finally {
+      if (mounted) {
+        setState(() {
+          isSendingReset = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _showUserAgreement() {
+    return showLegalDocumentDialog(
+      context: context,
+      title: userAgreementTitle,
+      content: userAgreementText,
+    );
+  }
+
+  Future<void> _showPrivacyPolicy() {
+    return showLegalDocumentDialog(
+      context: context,
+      title: privacyPolicyTitle,
+      content: privacyPolicyText,
+    );
   }
 
   @override
@@ -315,30 +478,30 @@ Future<void> _printAuthenticatedIdToken(String role) async {
                     ),
                   ),
               ),
-              const SizedBox(height: 5),
-              const Text(
-                'Sign in to continue to your workspace.',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-              ),
-
-              const SizedBox(height: 23),
-
-              const FieldLabel('Access as'),
-
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'Professor', label: Text('Professor')),
-                  ButtonSegment(value: 'Student', label: Text('Student')),
-                ],
-                selected: {role},
-                onSelectionChanged: (v) {
-                  setState(() {
-                    role = v.first;
-                    errorMessage = null;
-                  });
-                },
-                showSelectedIcon: false,
-              ),
+              
+            const SizedBox(height: 5),
+            const Text(
+              'Sign in to continue to your workspace.',
+              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+            ),
+            const SizedBox(height: 23),
+            const FieldLabel('Access as'),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'Professor', label: Text('Professor')),
+                ButtonSegment(value: 'Student', label: Text('Student')),
+              ],
+              selected: {role},
+              onSelectionChanged: requiresLegalAcceptance
+                  ? null
+                  : (v) {
+                      setState(() {
+                        role = v.first;
+                        errorMessage = null;
+                      });
+                    },
+              showSelectedIcon: false,
+            ),
 
               const SizedBox(height: 16),
 
@@ -354,7 +517,7 @@ Future<void> _printAuthenticatedIdToken(String role) async {
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
                   autofillHints: const [AutofillHints.email],
-                  enabled: !isLoading,
+                  enabled: !isLoading && !requiresLegalAcceptance,
                   onSubmitted: (_) => passwordFocusNode.requestFocus(),
                   decoration: const InputDecoration(
                     hintText: 'name@school.edu',
@@ -372,7 +535,7 @@ Future<void> _printAuthenticatedIdToken(String role) async {
                   controller: passwordController,
                   focusNode: passwordFocusNode,
                   obscureText: !showPassword,
-                  enabled: !isLoading,
+                  enabled: !isLoading && !requiresLegalAcceptance,
                   autofillHints: const [AutofillHints.password],
                   textInputAction: TextInputAction.done,
                   onSubmitted: (_) {
@@ -408,11 +571,13 @@ Future<void> _printAuthenticatedIdToken(String role) async {
                       children: [
                         Checkbox(
                           value: remember,
-                          onChanged: (v) {
-                            setState(() {
-                              remember = v ?? false;
-                            });
-                          },
+                          onChanged: requiresLegalAcceptance
+                            ? null
+                            : (v) {
+                                setState(() {
+                                  remember = v ?? false;
+                                });
+                              },
                         ),
                         ExcludeSemantics(
                           child: Text(
@@ -428,16 +593,19 @@ Future<void> _printAuthenticatedIdToken(String role) async {
                   ),
                   const Spacer(),
                   TextButton(
-                    onPressed: isLoading
-                        ? null
-                        : () => _showMessage(
-                            'Password reset is not available in this version. '
-                            'Please contact your administrator.',
-                          ),
-                    child: const Text(
-                      'Forgot password?',
-                      style: TextStyle(fontSize: 13),
-                    ),
+                    onPressed: (isLoading || isSendingReset || requiresLegalAcceptance)
+                      ? null
+                      : _sendPasswordReset,
+                    child: isSendingReset
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text(
+                          'Forgot password?',
+                          style: TextStyle(fontSize: 13),
+                        ),
                   ),
                 ],
               ),
@@ -482,9 +650,75 @@ Future<void> _printAuthenticatedIdToken(String role) async {
                 const SizedBox(height: 12),
               ],
 
+              const SizedBox(height: 8),
+
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 4,
+                children: [
+                  TextButton(
+                    onPressed: _showUserAgreement,
+                    child: const Text(
+                      'User Agreement',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  Text(
+                    '•',
+                    style: TextStyle(color: colors.onSurfaceVariant),
+                  ),
+                  TextButton(
+                    onPressed: _showPrivacyPolicy,
+                    child: const Text(
+                      'Privacy Policy',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+
+              if (requiresLegalAcceptance) ...[
+                const SizedBox(height: 12),
+                CheckboxListTile(
+                  value: userAgreementChecked,
+                  onChanged: isLoading
+                      ? null
+                      : (value) {
+                          setState(() {
+                            userAgreementChecked = value ?? false;
+                          });
+                        },
+                  title: const Text(
+                    'I have read and agree to the User Agreement.',
+                  ),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: EdgeInsets.zero,
+                ),
+
+                CheckboxListTile(
+                  value: privacyPolicyChecked,
+                  onChanged: isLoading
+                      ? null
+                      : (value) {
+                          setState(() {
+                            privacyPolicyChecked = value ?? false;
+                          });
+                        },
+                  title: const Text(
+                    'I have read and acknowledge the Privacy Policy.',
+                  ),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ],
+              const SizedBox(height: 8),
               PrimaryButton(
-                label: isLoading ? 'Signing in…' : 'Sign in as $role',
-                enabled: !isLoading,
+                label: isLoading
+                    ? (requiresLegalAcceptance ? 'Saving…' : 'Signing in…')
+                    : (requiresLegalAcceptance ? 'Accept & Continue' : 'Sign in as $role'),
+                enabled: !isLoading &&
+                    (!requiresLegalAcceptance ||
+                        (userAgreementChecked && privacyPolicyChecked)),
                 onPressed: _signIn,
               ),
               const SizedBox(height: 40),

@@ -92,6 +92,8 @@ class _AuthGateState extends State<AuthGate> {
   bool _isLoginInProgress = false;
   bool _loginAttemptFailed = false;
   Future<AuthenticatedUser?>? _profileFuture;
+  String? _legalAcceptanceUid;
+  Future<Map<String, dynamic>>? _legalAcceptanceFuture;
   String? _professorSessionUid;
   Future<bool>? _professorSessionFuture;
   String? _otpVerifiedUid;
@@ -124,6 +126,16 @@ class _AuthGateState extends State<AuthGate> {
     }
 
     return _profileFuture!;
+  }
+
+  Future<Map<String, dynamic>> _getLegalAcceptance(User user) {
+    if (_legalAcceptanceUid != user.uid ||
+        _legalAcceptanceFuture == null) {
+      _legalAcceptanceUid = user.uid;
+      _legalAcceptanceFuture = ApiService.getLegalAcceptance();
+    }
+
+    return _legalAcceptanceFuture!;
   }
 
   Future<AuthenticatedUser?> _loadUserProfile() async {
@@ -204,14 +216,30 @@ class _AuthGateState extends State<AuthGate> {
     });
   }
 
-  Widget _loginPage() {
+  void _handleLegalAcceptanceCompleted() {
+    if (!mounted) return;
+
+    setState(() {
+      _legalAcceptanceUid = null;
+      _legalAcceptanceFuture = null;
+      _loginAttemptFailed = false;
+      _isLoginInProgress = false;
+    });
+  }
+
+  Widget _loginPage({
+    bool requireLegalAcceptance = false,
+    String? authenticatedRole,
+  }) {
     return Scaffold(
       body: SafeArea(
         child: LoginPage(
           key: const ValueKey('peersync-login-page'),
-          onLogin: (_) {},
+          onLogin: (_) => _handleLegalAcceptanceCompleted(),
           onLoginAttemptStarted: _handleLoginAttemptStarted,
           onLoginAttemptFinished: _handleLoginAttemptFinished,
+          initialLegalAcceptanceRequired: requireLegalAcceptance,
+          initialAuthenticatedRole: authenticatedRole,
         ),
       ),
     );
@@ -248,13 +276,10 @@ class _AuthGateState extends State<AuthGate> {
     return StreamBuilder<User?>(
       stream: _authStateChanges,
       builder: (context, authSnapshot) {
-        // Keep the existing LoginPage mounted while a login attempt is
-        // underway, even if the stream is temporarily waiting.
         if (_isLoginInProgress) {
           return _loginPage();
         }
 
-        // Firebase is checking the current authentication session.
         if (authSnapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
             body: LoadingView(message: 'Checking your session…'),
@@ -273,27 +298,23 @@ class _AuthGateState extends State<AuthGate> {
 
         final user = authSnapshot.data;
 
-        // Keep the LoginPage mounted while credentials and the Firestore
-        // profile are being validated. This prevents authStateChanges() from
-        // replacing the page and clearing role-mismatch/error messages.
-        // A failed attempt may briefly leave a stale non-null stream value;
-        // keep showing LoginPage until Firebase publishes the sign-out state.
         if (_loginAttemptFailed && user != null) {
           return _loginPage();
         }
 
-        // No authenticated user: display Login Page.
         if (user == null) {
           _profileUid = null;
           _profileFuture = null;
           _professorSessionUid = null;
           _professorSessionFuture = null;
           _otpVerifiedUid = null;
+          _legalAcceptanceUid = null;
+          _legalAcceptanceFuture = null;
 
           return _loginPage();
         }
 
-        // An authenticated user must also have a valid backend-verified profile.
+        // First validate the authenticated user's backend profile.
         return FutureBuilder<AuthenticatedUser?>(
           key: ValueKey(user.uid),
           future: _getUserProfile(user),
@@ -315,71 +336,111 @@ class _AuthGateState extends State<AuthGate> {
 
             final authenticatedUser = profileSnapshot.data;
 
-            // Invalid or rejected profile: sign-out will trigger authStateChanges().
             if (authenticatedUser == null) {
               return const Scaffold(
                 body: LoadingView(message: 'Signing you out…'),
               );
             }
 
-            final accountRole = authenticatedUser.role.trim().toLowerCase();
-            if (accountRole == 'professor') {
-              // A successful OTP verification in the current app session
-              // allows the Professor to proceed without another API check.
-              if (_otpVerifiedUid == user.uid) {
-                return PeerSyncShell(
-                  role: 'Professor',
-                  user: authenticatedUser,
-                );
-              }
+            // Next, check whether the current legal documents are accepted.
+            return FutureBuilder<Map<String, dynamic>>(
+              key: ValueKey('legal-acceptance-${user.uid}'),
+              future: _getLegalAcceptance(user),
+              builder: (context, legalSnapshot) {
+                if (legalSnapshot.connectionState ==
+                    ConnectionState.waiting) {
+                  return const Scaffold(
+                    body: LoadingView(
+                      message: 'Checking legal documents…',
+                    ),
+                  );
+                }
 
-              // Validate the saved Professor OTP session on app startup.
-              return FutureBuilder<bool>(
-                key: ValueKey('professor-session-${user.uid}'),
-                future: _getProfessorSessionStatus(user),
-                builder: (context, sessionSnapshot) {
-                  if (sessionSnapshot.connectionState ==
-                      ConnectionState.waiting) {
-                    return const Scaffold(
-                      body: LoadingView(
-                        message: 'Verifying Professor session…',
-                      ),
-                    );
-                  }
-
-                  if (sessionSnapshot.hasError) {
-                    return Scaffold(
-                      body: ErrorStateView(
-                        message: friendlyErrorMessage(sessionSnapshot.error!),
-                        onRetry: _retryProfessorSessionCheck,
-                      ),
-                    );
-                  }
-
-                  if (sessionSnapshot.data != true) {
-                    return ProfessorOtpPage(
-                      key: ValueKey('professor-otp-${user.uid}'),
-                      onVerified: () {
-                        if (!mounted) return;
-
+                if (legalSnapshot.hasError) {
+                  return Scaffold(
+                    body: ErrorStateView(
+                      message: friendlyErrorMessage(legalSnapshot.error!),
+                      onRetry: () {
                         setState(() {
-                          _otpVerifiedUid = user.uid;
+                          _legalAcceptanceUid = null;
+                          _legalAcceptanceFuture = null;
                         });
                       },
-                      onSignOut: _signOutPendingProfessor,
+                    ),
+                  );
+                }
+
+                if (legalSnapshot.data?['accepted'] != true) {
+                  final role = authenticatedUser.role.trim().toLowerCase();
+
+                  return _loginPage(
+                    requireLegalAcceptance: true,
+                    authenticatedRole: role == 'professor' ? 'Professor' : 'Student',
+                  );
+                }
+
+                final accountRole =
+                    authenticatedUser.role.trim().toLowerCase();
+
+                if (accountRole == 'professor') {
+                  if (_otpVerifiedUid == user.uid) {
+                    return PeerSyncShell(
+                      role: 'Professor',
+                      user: authenticatedUser,
                     );
                   }
 
-                  return PeerSyncShell(
-                    role: 'Professor',
-                    user: authenticatedUser,
-                  );
-                },
-              );
-            }
+                  return FutureBuilder<bool>(
+                    key: ValueKey('professor-session-${user.uid}'),
+                    future: _getProfessorSessionStatus(user),
+                    builder: (context, sessionSnapshot) {
+                      if (sessionSnapshot.connectionState ==
+                          ConnectionState.waiting) {
+                        return const Scaffold(
+                          body: LoadingView(
+                            message: 'Verifying Professor session…',
+                          ),
+                        );
+                      }
 
-            // Students continue directly to their dashboard.
-            return PeerSyncShell(role: 'Student', user: authenticatedUser);
+                      if (sessionSnapshot.hasError) {
+                        return Scaffold(
+                          body: ErrorStateView(
+                            message:
+                                friendlyErrorMessage(sessionSnapshot.error!),
+                            onRetry: _retryProfessorSessionCheck,
+                          ),
+                        );
+                      }
+
+                      if (sessionSnapshot.data != true) {
+                        return ProfessorOtpPage(
+                          key: ValueKey('professor-otp-${user.uid}'),
+                          onVerified: () {
+                            if (!mounted) return;
+
+                            setState(() {
+                              _otpVerifiedUid = user.uid;
+                            });
+                          },
+                          onSignOut: _signOutPendingProfessor,
+                        );
+                      }
+
+                      return PeerSyncShell(
+                        role: 'Professor',
+                        user: authenticatedUser,
+                      );
+                    },
+                  );
+                }
+
+                return PeerSyncShell(
+                  role: 'Student',
+                  user: authenticatedUser,
+                );
+              },
+            );
           },
         );
       },

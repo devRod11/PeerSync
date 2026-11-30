@@ -513,6 +513,44 @@ class ApiService {
     return response;
   }
 
+    // --------------------------------------------------
+    // Legal Document Acceptance
+    // --------------------------------------------------
+
+    static Future<Map<String, dynamic>> getLegalAcceptance() async {
+      final response = await get(
+        '${ApiConfig.users}me/legal-acceptance',
+        cache: false,
+      );
+
+      if (response is! Map<String, dynamic>) {
+        throw Exception('Invalid legal acceptance response.');
+      }
+
+      return response;
+    }
+
+    // Save the user's acceptance of the User Agreement
+    // and acknowledgement of the Privacy Policy.
+    static Future<Map<String, dynamic>> saveLegalAcceptance({
+      required bool userAgreementAccepted,
+      required bool privacyPolicyAcknowledged,
+    }) async {
+      final response = await post(
+        '${ApiConfig.users}me/legal-acceptance',
+        body: {
+          'userAgreementAccepted': userAgreementAccepted,
+          'privacyPolicyAcknowledged': privacyPolicyAcknowledged,
+        },
+      );
+
+      if (response is! Map<String, dynamic>) {
+        throw Exception('Invalid legal acceptance save response.');
+      }
+
+      return response;
+    }
+
   // --------------------------------------------------
   // Google Calendar Integration
   // --------------------------------------------------
