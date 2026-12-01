@@ -652,6 +652,40 @@ class _PeerSyncShellState extends State<PeerSyncShell>
 
     final content = Column(
       children: [
+
+        // DEMO MODE: Explain the limitations of selected features.
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 10,
+          ),
+          color: Theme.of(context).colorScheme.primaryContainer,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.info_outline,
+                color: Theme.of(context).colorScheme.onPrimaryContainer,
+                size: 20,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'DEMO MODE: Professor OTP can be skipped. '
+                  'Forgot Password and Change Password are disabled. '
+                  'Other features may still use live backend services.',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onPrimaryContainer,
+                    fontSize: 12,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+
         // Offline banner: announced politely so a screen reader user knows why
         // data may be stale, without interrupting what they are doing.
         ValueListenableBuilder<bool>(
@@ -660,6 +694,41 @@ class _PeerSyncShellState extends State<PeerSyncShell>
               ? _OfflineBanner(onRetry: () => go(current))
               : const SizedBox.shrink(),
         ),
+
+        // DEMO MODE: Persistent notice for demonstration users.
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 10,
+          ),
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.info_outline,
+                size: 18,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'DEMO VERSION: Some account-security features are '
+                  'simulated or disabled for this demonstration. '
+                  'Forgot Password and Change Password do not modify '
+                  'actual account credentials.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        
         Expanded(
           child: SafeArea(
             child: _page(

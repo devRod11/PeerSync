@@ -117,13 +117,6 @@ Future<void> _printAuthenticatedIdToken(String role) async {
     super.dispose();
   }
 
-  void _showMessage(String message) {
-    AppA11y.announce(context, message);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
-
   Future<void> _completeLegalAcceptance() async {
     if (!userAgreementChecked || !privacyPolicyChecked) {
       setState(() {
@@ -342,55 +335,16 @@ Future<void> _printAuthenticatedIdToken(String role) async {
   }
 
   Future<void> _sendPasswordReset() async {
-    final email = emailController.text.trim();
+    if (!mounted) return;
 
-    if (email.isEmpty) {
-      _showMessage('Please enter your registered email address first.');
-      return;
-    }
-
-    if (!email.contains('@')) {
-      _showMessage('Please enter a valid email address.');
-      return;
-    }
-
-    setState(() {
-      isSendingReset = true;
-    });
-
-    try {
-      await FirebaseAuth.instance.sendPasswordResetEmail(
-        email: email,
-      );
-
-      if (!mounted) return;
-
-      _showMessage(
-        'If an account exists for this email, a password reset link will be sent.',
-      );
-    } on FirebaseAuthException catch (e) {
-      if (!mounted) return;
-
-      final message = switch (e.code) {
-        'invalid-email' => 'Please enter a valid email address.',
-        'too-many-requests' =>
-          'Too many reset attempts. Please try again later.',
-        'network-request-failed' =>
-          'Network error. Check your internet connection.',
-        _ => 'Unable to send the reset email. Please try again later.',
-      };
-
-      _showMessage(message);
-    } catch (_) {
-      if (!mounted) return;
-      _showMessage('Something went wrong. Please try again later.');
-    } finally {
-      if (mounted) {
-        setState(() {
-          isSendingReset = false;
-        });
-      }
-    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'DEMO MODE: Password reset is unavailable in this demonstration.',
+        ),
+        duration: Duration(seconds: 3),
+      ),
+    );
   }
 
   Future<void> _showUserAgreement() {

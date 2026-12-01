@@ -297,6 +297,37 @@ class _ProfessorOtpPageState extends State<ProfessorOtpPage> {
 
                   const SizedBox(height: 12),
 
+                  // DEMO ONLY: Allow Professors to continue without OTP verification.
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: colors.primaryContainer,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      'DEMO MODE: OTP verification is optional in this demonstration. '
+                      'You may continue to the Professor dashboard without entering a code.',
+                      style: TextStyle(
+                        color: colors.onPrimaryContainer,
+                        fontSize: 13,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  SizedBox(
+                    height: 48,
+                    child: OutlinedButton.icon(
+                      onPressed: isBusy ? null : widget.onVerified,
+                      icon: const Icon(Icons.arrow_forward),
+                      label: const Text('Continue to Demo Dashboard'),
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
                   TextButton(
                     onPressed: isBusy || _resendSeconds > 0
                         ? null
