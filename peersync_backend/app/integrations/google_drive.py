@@ -1,9 +1,11 @@
 import json
+import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 
 from cryptography.fernet import Fernet, InvalidToken
 from google.auth.transport.requests import Request
+from google.cloud import firestore
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseUpload
@@ -12,7 +14,7 @@ from google_auth_oauthlib.flow import Flow
 
 from app.core.config import settings
 from app.database.firebase import get_firestore_client
-
+logger = logging.getLogger(__name__)
 
 # Google Drive permission required by PeerSync.
 SCOPES = [
@@ -130,13 +132,13 @@ def create_authorization_url():
         "createdAt": datetime.now(timezone.utc),
         "expiresAt": expires_at,
     })
-
+    logger.info("Google Drive OAuth state created successfully.")
     return authorization_url
 
 
 def _consume_oauth_state(state):
     """
-    Validate and consume a temporary OAuth state.
+    Validate and atomically consume a temporary OAuth state.
 
     Returns the associated PKCE code verifier.
     """
@@ -148,45 +150,61 @@ def _consume_oauth_state(state):
 
     db = get_firestore_client()
 
-    state_ref = db.collection(STATE_COLLECTION).document(state)
-    state_doc = state_ref.get()
+    state_ref = (
+        db.collection(STATE_COLLECTION)
+        .document(state)
+    )
 
-    if not state_doc.exists:
-        raise GoogleDriveOAuthError(
-            "Invalid or already-used OAuth state."
+    @firestore.transactional
+    def consume_state(transaction):
+        state_doc = state_ref.get(transaction=transaction)
+
+        logger.info(
+            "Google Drive OAuth state lookup: exists=%s",
+            state_doc.exists,
         )
 
-    state_data = state_doc.to_dict()
+        if not state_doc.exists:
+            raise GoogleDriveOAuthError(
+                "Invalid or already-used OAuth state."
+            )
 
-    expires_at = state_data.get("expiresAt")
+        state_data = state_doc.to_dict()
+        expires_at = state_data.get("expiresAt")
 
-    if not expires_at:
-        raise GoogleDriveOAuthError(
-            "OAuth state expiration is missing."
+        if not expires_at:
+            raise GoogleDriveOAuthError(
+                "OAuth state expiration is missing."
+            )
+
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(
+                tzinfo=timezone.utc
+            )
+
+        if datetime.now(timezone.utc) > expires_at:
+            raise GoogleDriveOAuthError(
+                "OAuth state has expired. Please authorize again."
+            )
+
+        code_verifier = state_data.get("codeVerifier")
+
+        if not code_verifier:
+            raise GoogleDriveOAuthError(
+                "PKCE code verifier is missing. Please authorize again."
+            )
+
+        transaction.delete(state_ref)
+
+        logger.info(
+            "Google Drive OAuth state validated and consumed."
         )
 
-    if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
+        return code_verifier
 
-    if datetime.now(timezone.utc) > expires_at:
-        state_ref.delete()
+    transaction = db.transaction()
 
-        raise GoogleDriveOAuthError(
-            "OAuth state has expired. Please authorize again."
-        )
-
-    code_verifier = state_data.get("codeVerifier")
-
-    if not code_verifier:
-        raise GoogleDriveOAuthError(
-            "PKCE code verifier is missing. Please authorize again."
-        )
-
-    # Consume the state after successful validation.
-    state_ref.delete()
-
-    return code_verifier
-
+    return consume_state(transaction)
 
 def _save_encrypted_credentials(credentials, is_initial=False):
     """
@@ -332,16 +350,18 @@ def get_google_drive_credentials():
 
         try:
             credentials.refresh(Request())
-
-            # Persist the refreshed access token securely.
             _save_encrypted_credentials(credentials)
 
         except Exception:
+            logger.exception(
+                "Google Drive credential refresh failed."
+            )
+
             raise GoogleDriveOAuthError(
-                "Google Drive token refresh failed. "
-                "Reconnect Google Drive."
+                "Google Drive token refresh failed. Reconnect Google Drive."
             ) from None
 
+    # Return credentials whether refreshed or already valid.
     return credentials
 
 
@@ -411,7 +431,22 @@ def upload_drive_file(file_stream, file_name, mime_type):
             "size": uploaded_file.get("size"),
         }
 
-    except Exception:
+    except HttpError as exc:
+        logger.exception(
+            "Google Drive API upload failed. HTTP status: %s",
+            getattr(exc.resp, "status", "unknown"),
+        )
+
+        raise GoogleDriveOAuthError(
+            "Unable to upload the file to Google Drive."
+        ) from None
+
+    except Exception as exc:
+        logger.exception(
+            "Google Drive upload failed. Exception type: %s",
+            type(exc).__name__,
+        )
+
         raise GoogleDriveOAuthError(
             "Unable to upload the file to Google Drive."
         ) from None
