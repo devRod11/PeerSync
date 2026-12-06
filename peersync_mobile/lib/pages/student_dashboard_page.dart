@@ -6,11 +6,13 @@ import '../models/authenticated_user.dart';
 import '../models/group.dart';
 import '../models/milestone.dart';
 import '../models/project.dart';
+import '../models/project_progress.dart';
 import '../models/submission.dart';
 import '../models/task.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/shared_widgets.dart';
+import 'project_progress_details_page.dart';
 
 class StudentDashboard extends StatefulWidget {
   final ValueChanged<int> go;
@@ -73,25 +75,8 @@ class _StudentDashboardState extends State<StudentDashboard> {
 
   String _formatDate(DateTime date) => AppA11y.formatDate(date);
 
-  String _formatTime(DateTime date) {
-    final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
-    final minute = date.minute.toString().padLeft(2, '0');
-    final period = date.hour >= 12 ? 'PM' : 'AM';
-
-    return '$hour:$minute $period';
-  }
-
   String _formatRelativeDate(DateTime? date) =>
       AppA11y.relativeTime(date);
-
-  int _daysUntil(DateTime date) {
-    final today = DateTime.now();
-
-    final todayDate = DateTime(today.year, today.month, today.day);
-    final deadlineDate = DateTime(date.year, date.month, date.day);
-
-    return deadlineDate.difference(todayDate).inDays;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -446,87 +431,74 @@ class _StudentDashboardState extends State<StudentDashboard> {
               'Upcoming',
             ),
 
-            if (upcomingDeadlines.isEmpty)
-              const InfoCard(
-                child: Text(
-                  'You have no upcoming assigned deadlines.',
-                  style: subStyle,
-                ),
-              )
-            else
-              ...upcomingDeadlines.take(3).map((deadline) {
-                final daysLeft = _daysUntil(deadline.dueDate);
+            ...studentGroups
+              .where((group) => projectById.containsKey(group.projectID))
+              .take(3)
+              .map((group) {
+            final project = projectById[group.projectID]!;
 
-                final label = daysLeft == 0
-                    ? 'DUE TODAY'
-                    : daysLeft == 1
-                        ? '1 DAY LEFT'
-                        : '$daysLeft DAYS LEFT';
+            final groupTasks = data.tasks
+                .where((task) => task.groupID == group.id)
+                .toList();
 
-                return DeadlineCard(
-                  day: deadline.dueDate.day.toString().padLeft(2, '0'),
-                  label: label,
-                  title: deadline.title,
-                  subtitle: '${deadline.subtitle} · '
-                      '${deadline.type} · '
-                      '${_formatTime(deadline.dueDate)}',
-                  urgent: daysLeft <= 3,
-                );
-              }),
+            final groupProgress = ProjectProgress.groupRate(
+              group: group,
+              milestones: data.milestones,
+              tasks: data.tasks,
+            );
 
-            // Student groups and projects.
-            const SectionHeading(
-              'My classes',
-            ),
-
-            if (studentGroups.isEmpty)
-              const InfoCard(
-                child: Text(
-                  'You are not currently assigned to a group.',
-                  style: subStyle,
-                ),
-              )
-            else
-              ...studentGroups
-                .where((group) => projectById.containsKey(group.projectID))
-                .take(3)
-                .map((group) {
-              final project = projectById[group.projectID]!;
-
-              final groupTasks = assignedTasks
-                  .where((task) => task.groupID == group.id)
-                  .toList();
-
-              final groupCompletedTasks = groupTasks
-                  .where((task) => task.status.toLowerCase() == 'completed')
-                  .length;
-
-              final groupProgress = groupTasks.isEmpty
-                  ? 0.0
-                  : groupCompletedTasks / groupTasks.length;
-
-              return InfoCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    BadgeX(project.academicYear, dark: true),
-                    const SizedBox(height: 6),
-                    Text(project.title, style: titleStyle),
-                    Text(group.groupName, style: subStyle),
-                    const SizedBox(height: 10),
-                    ProgressBar(value: groupProgress),
-                    const SizedBox(height: 5),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        'My task completion ${(groupProgress * 100).round()}%',
-                        style: subStyle,
+            return InfoCard(
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ProjectProgressDetailsPage(
+                          project: project,
+                          groups: [group],
+                          milestones: data.milestones,
+                          tasks: groupTasks,
+                          professorView: false,
+                        ),
                       ),
+                    );
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        BadgeX(project.academicYear, dark: true),
+                        const SizedBox(height: 6),
+                        Text(project.title, style: titleStyle),
+                        Text(group.groupName, style: subStyle),
+                        const SizedBox(height: 10),
+                        ProgressBar(value: groupProgress),
+                        const SizedBox(height: 5),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            'My group completion '
+                            '${(groupProgress * 100).round()}%',
+                            style: subStyle,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          'Tap to view your group progress',
+                          style: subStyle.copyWith(
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-              );
-            }),
+              ),
+            );
+          }),
           ],
         );
       },

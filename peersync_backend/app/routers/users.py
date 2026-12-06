@@ -170,6 +170,164 @@ def save_legal_acceptance(
             detail="Unable to save legal acceptance. Please try again.",
         ) from None
 
+
+@router.patch("/me/profile")
+def update_my_profile(
+    request: ProfileUpdate,
+    current_user: dict = Depends(get_current_user),
+):
+    """
+    Update the authenticated user's display name or synchronize
+    an email address already verified in Firebase Authentication.
+    """
+
+    uid = current_user["uid"]
+
+    if request.displayName is None and not request.syncVerifiedEmail:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No profile changes were provided.",
+        )
+
+    try:
+        initialize_firebase()
+
+        db = get_firestore_client()
+        user_ref = db.collection("users").document(uid)
+
+        updates = {}
+
+        if request.displayName is not None:
+            display_name = request.displayName.strip()
+
+            if not display_name:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Display name is required.",
+                )
+
+            # Synchronize Firebase Authentication.
+            auth.update_user(
+                uid,
+                display_name=display_name,
+            )
+
+            updates["displayName"] = display_name
+
+        if request.syncVerifiedEmail:
+            firebase_user = auth.get_user(uid)
+
+            if not firebase_user.email_verified:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="The new email address has not been verified.",
+                )
+
+            if not firebase_user.email:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="No verified email address is available.",
+                )
+
+            updates["email"] = firebase_user.email.strip().lower()
+
+        if updates:
+            user_ref.update(updates)
+
+        updated_document = user_ref.get()
+        updated_data = updated_document.to_dict() or {}
+
+        return {
+            "message": "Profile updated successfully.",
+            "user": {
+                "uid": uid,
+                "displayName": updated_data.get("displayName", ""),
+                "email": updated_data.get("email", ""),
+                "role": updated_data.get("role", ""),
+                "isActive": updated_data.get("isActive") is True,
+            },
+        }
+
+    except HTTPException:
+        raise
+
+    except auth.EmailAlreadyExistsError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This email address is already associated with another account.",
+        ) from None
+
+    except Exception:
+        logger.exception(
+            "Unable to update profile for UID %s.",
+            uid,
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Unable to update your profile. Please try again.",
+        ) from None
+
+
+@router.get("/{uid}/public-profile")
+def get_public_user_profile(
+    uid: str,
+    current_user: dict = Depends(get_current_user),
+):
+    """
+    Retrieve limited public profile information.
+
+    Authenticated users can retrieve a Professor's
+    display name for identifying announcement authors.
+    """
+
+    try:
+        db = get_firestore_client()
+
+        user_document = (
+            db.collection("users")
+            .document(uid)
+            .get()
+        )
+
+        if not user_document.exists:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User profile not found.",
+            )
+
+        user_data = user_document.to_dict() or {}
+        role = str(user_data.get("role", "")).strip().lower()
+
+        if role != "professor":
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Professor profile not found.",
+            )
+
+        return {
+            "user": {
+                "uid": user_document.id,
+                "displayName": user_data.get("displayName", ""),
+                "role": role,
+            },
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception:
+        logger.exception(
+            "Unable to retrieve public profile for UID %s.",
+            uid,
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Unable to retrieve professor information. Please try again.",
+        ) from None
+
+
 @router.get("/")
 def get_users(
     current_user: dict = Depends(require_professor),
@@ -357,6 +515,14 @@ def update_user_status(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Unable to update account status. Please try again.",
         ) from None
+
+class ProfileUpdate(BaseModel):
+    displayName: str | None = Field(
+        default=None,
+        min_length=2,
+        max_length=100,
+    )
+    syncVerifiedEmail: bool = False
 
 @router.post("/", status_code=status.HTTP_201_CREATED)
 def create_user(

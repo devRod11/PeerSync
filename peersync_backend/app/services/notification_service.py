@@ -90,6 +90,115 @@ def create_task_assignment_notifications(
     return created_count
 
 
+def create_submission_notification(
+    db,
+    submission_id: str,
+    submission: dict,
+):
+    """
+    Notify the Professor who owns the project when a Student
+    submits a deliverable.
+    """
+
+    project_id = submission.get("projectID")
+    student_id = submission.get("submittedBy")
+    task_id = submission.get("taskID")
+    group_id = submission.get("groupID")
+
+    if not project_id or not student_id or not task_id:
+        return 0
+
+    # Retrieve the project to identify its Professor.
+    project_doc = (
+        db.collection("projects")
+        .document(project_id)
+        .get()
+    )
+
+    if not project_doc.exists:
+        return 0
+
+    project = project_doc.to_dict() or {}
+    professor_id = project.get("professorID")
+
+    if not professor_id:
+        return 0
+
+    # Retrieve the Student's display name.
+    student_doc = (
+        db.collection("users")
+        .document(student_id)
+        .get()
+    )
+
+    student_data = (
+        student_doc.to_dict() or {}
+        if student_doc.exists
+        else {}
+    )
+
+    student_name = (
+        student_data.get("displayName")
+        or "A student"
+    )
+
+    # Retrieve the task and project names.
+    task_doc = (
+        db.collection("tasks")
+        .document(task_id)
+        .get()
+    )
+
+    task_data = (
+        task_doc.to_dict() or {}
+        if task_doc.exists
+        else {}
+    )
+
+    task_title = task_data.get("title") or "a task"
+    project_title = project.get("title") or "a project"
+
+    # Retrieve the group name.
+    group_doc = (
+        db.collection("groups")
+        .document(group_id)
+        .get()
+    ) if group_id else None
+
+    group_data = (
+        group_doc.to_dict() or {}
+        if group_doc and group_doc.exists
+        else {}
+    )
+
+    group_name = group_data.get("groupName") or "a group"
+
+    file_name = submission.get("fileName") or "a deliverable"
+
+    now = datetime.now(timezone.utc)
+
+    notification = {
+        "Title": "New student submission",
+        "createdAt": now,
+        "description": (
+            f"{student_name} submitted {file_name} "
+            f"for task '{task_title}' "
+            f"under {group_name} "
+            f"in project '{project_title}'."
+        ),
+        "isRead": False,
+        "recipientID": professor_id,
+        "relatedCollections": "submissions",
+        "relatedDocumentID": submission_id,
+        "type": "submission_created",
+    }
+
+    db.collection("notifications").document().set(notification)
+
+    _ensure_email_digest_cycle(db, professor_id, now)
+
+    return 1
+
 def _get_announcement_recipient_ids(
     db,
     announcement: dict

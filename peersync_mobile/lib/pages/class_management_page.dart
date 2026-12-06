@@ -100,7 +100,6 @@ class _ClassManagementState extends State<ClassManagement> {
           title: data['title']!,
           description: data['description']!,
           academicYear: data['academicYear']!,
-          status: data['status']!,
         );
       } else {
         await ApiService.updateProject(
@@ -428,102 +427,121 @@ class _ProjectFormDialogState extends State<ProjectFormDialog> {
 
   @override
   void dispose() {
-    _titleController.dispose();
-    _descriptionController.dispose();
-    _academicYearController.dispose();
-    _statusController.dispose();
+      _titleController.dispose();
+      _descriptionController.dispose();
+      _academicYearController.dispose();
+      _statusController.dispose();
 
-    super.dispose();
-  }
+      super.dispose();
+    }
 
-  void _submit() {
+    void _submit() {
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
-    Navigator.pop(context, {
+    final result = <String, String>{
       'title': _titleController.text.trim(),
       'description': _descriptionController.text.trim(),
       'academicYear': _academicYearController.text.trim(),
-      'status': _statusController.text.trim(),
-    });
+    };
+
+    // Only include status when editing an existing project.
+    if (isEditing) {
+      result['status'] = _statusController.text.trim();
+    }
+
+    Navigator.pop(context, result);
   }
 
   @override
   Widget build(BuildContext context) {
+    final dialogWidth = (MediaQuery.sizeOf(context).width - 64)
+        .clamp(280.0, 420.0)
+        .toDouble();
+
     return AlertDialog(
       title: Text(isEditing ? 'Edit project' : 'Create project'),
-      content: SingleChildScrollView(
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: _titleController,
-                decoration: const InputDecoration(
-                  labelText: 'Project title',
-                  hintText: 'Enter project title',
-                  border: OutlineInputBorder(),
+      content: SizedBox(
+        width: dialogWidth,
+        height: 280,
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: _titleController,
+                  decoration: const InputDecoration(
+                    labelText: 'Project title',
+                    hintText: 'Enter project title',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Project title is required.';
+                    }
+                    return null;
+                  },
                 ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Project title is required.';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
 
-              TextFormField(
-                controller: _descriptionController,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Description',
-                  hintText: 'Enter project description',
-                  border: OutlineInputBorder(),
-                  alignLabelWithHint: true,
+                TextFormField(
+                  controller: _descriptionController,
+                  minLines: 3,
+                  maxLines: 3,
+                  keyboardType: TextInputType.multiline,
+                  textAlignVertical: TextAlignVertical.top,
+                  decoration: const InputDecoration(
+                    labelText: 'Description',
+                    hintText: 'Enter project description',
+                    border: OutlineInputBorder(),
+                    alignLabelWithHint: true,
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Description is required.';
+                    }
+                    return null;
+                  },
                 ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Description is required.';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
 
-              TextFormField(
-                controller: _academicYearController,
-                decoration: const InputDecoration(
-                  labelText: 'Academic year',
-                  hintText: 'Example: 2026-2027',
-                  border: OutlineInputBorder(),
+                TextFormField(
+                  controller: _academicYearController,
+                  decoration: const InputDecoration(
+                    labelText: 'Academic year',
+                    hintText: 'Example: 2026-2027',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Academic year is required.';
+                    }
+                    return null;
+                  },
                 ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Academic year is required.';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
 
-              TextFormField(
-                controller: _statusController,
-                decoration: const InputDecoration(
-                  labelText: 'Project status',
-                  hintText: 'Example: ongoing',
-                  border: OutlineInputBorder(),
-                ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Project status is required.';
-                  }
-                  return null;
-                },
-              ),
-            ],
+                if (isEditing) ...[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _statusController,
+                    decoration: const InputDecoration(
+                      labelText: 'Project status',
+                      hintText: 'Example: ongoing',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Project status is required.';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),
