@@ -5,11 +5,13 @@ import '../models/authenticated_user.dart';
 import '../models/group.dart';
 import '../models/milestone.dart';
 import '../models/project.dart';
+import '../models/project_progress.dart';
 import '../models/submission.dart';
 import '../models/task.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/shared_widgets.dart';
+import 'project_progress_details_page.dart';
 
 class ProfessorDashboard extends StatefulWidget {
   final ValueChanged<int> go;
@@ -275,7 +277,6 @@ class _ProfessorDashboardState extends State<ProfessorDashboard> {
 
             const SectionHeading(
               'Managed projects',
-              action: 'See all',
             ),
 
             if (data.projects.isEmpty)
@@ -287,49 +288,85 @@ class _ProfessorDashboardState extends State<ProfessorDashboard> {
               )
             else
               ...data.projects.take(3).map((project) {
+                final projectGroups = data.groups
+                    .where((group) => group.projectID == project.id)
+                    .toList();
+
                 final projectTasks = data.tasks
                     .where((task) => task.projectID == project.id)
                     .toList();
 
-                final completedTasks = projectTasks
-                    .where((task) =>
-                        task.status.toLowerCase() == 'completed')
-                    .length;
-
-                final progress = projectTasks.isEmpty
-                    ? 0.0
-                    : completedTasks / projectTasks.length;
+                final progress = ProjectProgress.projectRate(
+                  project: project,
+                  groups: projectGroups,
+                  milestones: data.milestones,
+                  tasks: data.tasks,
+                );
 
                 return InfoCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      BadgeX(project.academicYear),
-                      const SizedBox(height: 8),
-                      Text(project.title, style: titleStyle),
-                      Text(
-                        '${projectTasks.length} tasks · '
-                        '${project.status}',
-                        style: subStyle,
-                      ),
-                      const SizedBox(height: 10),
-                      ProgressBar(value: progress),
-                      const SizedBox(height: 5),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Text(
-                          'Task completion  ${(progress * 100).round()}%',
-                          style: subStyle,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ProjectProgressDetailsPage(
+                              project: project,
+                              groups: projectGroups,
+                              milestones: data.milestones,
+                              tasks: projectTasks,
+                            ),
+                          ),
+                        );
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                BadgeX(project.academicYear),
+                                const Spacer(),
+                                const Icon(Icons.open_in_new, size: 16),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(project.title, style: titleStyle),
+                            Text(
+                              '${projectTasks.length} tasks · '
+                              '${projectGroups.length} groups · '
+                              '${project.status}',
+                              style: subStyle,
+                            ),
+                            const SizedBox(height: 10),
+                            ProgressBar(value: progress),
+                            const SizedBox(height: 5),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                'Project completion rate  '
+                                '${(progress * 100).round()}%',
+                                style: subStyle,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              'Tap to view project and group progress',
+                              style: subStyle.copyWith(
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 );
               }),
-
             const SectionHeading(
               'Needs attention',
-              action: 'Review all',
             ),
 
             if (pendingSubmissions.isEmpty)
@@ -388,7 +425,6 @@ class _ProfessorDashboardState extends State<ProfessorDashboard> {
 
             const SectionHeading(
               'Recent submissions',
-              action: 'View progress',
             ),
 
             if (recentSubmissions.isEmpty)

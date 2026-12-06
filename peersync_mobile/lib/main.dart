@@ -475,12 +475,20 @@ class _PeerSyncShellState extends State<PeerSyncShell>
     role = widget.role;
     current = role == 'Student' ? 6 : 1;
 
+    if (kIsWeb) {
+      final destination = Uri.base.queryParameters['destination'];
+
+      if (destination != null && destination.isNotEmpty) {
+        current = _destinationIndex(destination);
+      }
+    }
+
     unawaited(_refreshUnreadNotificationCount());
 
     // Push is optional: a denied permission or an unsupported browser simply
     // leaves the in-app notification list as the source of truth.
     PushNotificationService.setMessageHandler(_handlePushMessage);
-    unawaited(PushNotificationService.initialize(role: role));
+    unawaited(PushNotificationService.initialize(role: role, requestPermission: !kIsWeb,),);
   }
 
   @override

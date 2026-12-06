@@ -152,7 +152,6 @@
       </p>
     </div>
   </noscript>
-
   <script>
     // Hide the splash as soon as Flutter paints its first frame. Flutter web
     // dispatches `flutter-first-frame` on window; the timeout is a safety net
@@ -172,7 +171,17 @@
       window.setTimeout(hideSplash, 20000);
     })();
   </script>
-
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/firebase-messaging-sw.js', {
+          scope: '/firebase-cloud-messaging-push-scope',
+        }).catch(function (error) {
+          console.error('PeerSync FCM service worker registration failed:', error);
+        });
+      });
+    }
+  </script>
   <!--
     The default bootstrap registers Flutter's generated service worker, which
     caches the compiled app shell so PeerSync opens offline. `flutter_bootstrap.js`

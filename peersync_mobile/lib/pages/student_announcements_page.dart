@@ -18,6 +18,8 @@ class StudentAnnouncementsPage extends StatefulWidget {
 class _StudentAnnouncementsPageState
     extends State<StudentAnnouncementsPage> {
   late Future<List<Announcement>> _announcementsFuture;
+  late Future<Map<String, String>> _projectNamesFuture;
+  late Future<Map<String, String>> _professorNamesFuture;
 
   final TextEditingController _searchController =
       TextEditingController();
@@ -28,6 +30,8 @@ class _StudentAnnouncementsPageState
   void initState() {
     super.initState();
     _loadAnnouncements();
+    _loadProjectNames();
+    _loadProfessorNames();
   }
 
   @override
@@ -41,6 +45,52 @@ class _StudentAnnouncementsPageState
   // according to the student's project/group memberships.
   void _loadAnnouncements() {
     _announcementsFuture = ApiService.getAnnouncements();
+  }
+
+Future<Map<String, String>> _fetchProfessorNames() async {
+  final announcements = await _announcementsFuture;
+
+  final authorIDs = announcements
+      .map((announcement) => announcement.authorID)
+      .where((id) => id.trim().isNotEmpty)
+      .toSet();
+
+  final results = await Future.wait(
+    authorIDs.map((uid) async {
+      try {
+        final profile = await ApiService.getPublicUserProfile(uid);
+
+        final displayName =
+            profile['displayName']?.toString().trim() ?? '';
+
+        return MapEntry(
+          uid,
+          displayName.isEmpty ? 'Professor' : displayName,
+        );
+      } catch (_) {
+        return MapEntry(uid, 'Professor');
+      }
+    }),
+  );
+
+  return Map.fromEntries(results);
+}
+
+  void _loadProjectNames() {
+    _projectNamesFuture = _fetchProjectNames();
+  }
+
+  Future<Map<String, String>> _fetchProjectNames() async {
+    final projects = await ApiService.getProjects();
+
+    return {
+      for (final project in projects)
+        project.id: project.title,
+    };
+  }
+
+  void _loadProfessorNames() {
+    _professorNamesFuture = _fetchProfessorNames();
   }
 
   String _formatDate(DateTime? date) => AppA11y.relativeTime(date);
@@ -60,7 +110,7 @@ class _StudentAnnouncementsPageState
     }).toList();
   }
 
-  Widget _buildAnnouncementCard(Announcement announcement) {
+  Widget _buildAnnouncementCard( Announcement announcement, Map<String, String> projectNames, Map<String, String> professorNames,) {
     final isGroupAnnouncement =
         announcement.targetType.toLowerCase() == 'group';
 
@@ -89,9 +139,12 @@ class _StudentAnnouncementsPageState
           ),
           const SizedBox(height: 8),
           Text(
-            isGroupAnnouncement
-                ? 'Professor · Selected groups'
-                : 'Professor · Project-wide',
+            'Posted by: ${professorNames[announcement.authorID] ?? 'Professor'}',
+            style: subStyle,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Project: ${projectNames[announcement.projectID] ?? 'Project unavailable'}',
             style: subStyle,
           ),
           const SizedBox(height: 10),
@@ -183,6 +236,8 @@ class _StudentAnnouncementsPageState
                       onPressed: () {
                         setState(() {
                           _loadAnnouncements();
+                          _loadProjectNames();
+                          _loadProfessorNames();
                         });
                       },
                       icon: const Icon(Icons.refresh),
@@ -246,36 +301,67 @@ class _StudentAnnouncementsPageState
               );
             }
 
-            return Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      '${filteredAnnouncements.length} announcement(s)',
-                      style: subStyle,
-                    ),
-                    IconButton(
-                      tooltip: 'Refresh announcements',
-                      onPressed: () {
-                        setState(() {
-                          _loadAnnouncements();
-                        });
-                      },
-                      icon: const Icon(Icons.refresh),
-                    ),
-                  ],
-                ),
+            return FutureBuilder<Map<String, String>>(
+              future: _professorNamesFuture,
+              builder: (context, professorSnapshot) {
+                if (professorSnapshot.connectionState ==
+                    ConnectionState.waiting) {
+                  return const LoadingView(
+                    message: 'Loading professor information...',
+                  );
+                }
 
-                ...filteredAnnouncements.map(
-                  (announcement) =>
-                      _buildAnnouncementCard(announcement),
-                ),
-              ],
+                final professorNames = professorSnapshot.data ?? {};
+
+                return FutureBuilder<Map<String, String>>(
+                  future: _projectNamesFuture,
+                  builder: (context, projectSnapshot) {
+                    if (projectSnapshot.connectionState ==
+                        ConnectionState.waiting) {
+                      return const LoadingView(
+                        message: 'Loading project information...',
+                      );
+                    }
+
+                    final projectNames = projectSnapshot.data ?? {};
+
+                    return Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '${filteredAnnouncements.length} announcement(s)',
+                              style: subStyle,
+                            ),
+                            IconButton(
+                              tooltip: 'Refresh announcements',
+                              onPressed: () {
+                                setState(() {
+                                  _loadAnnouncements();
+                                  _loadProjectNames();
+                                  _loadProfessorNames();
+                                });
+                              },
+                              icon: const Icon(Icons.refresh),
+                            ),
+                          ],
+                        ),
+                        ...filteredAnnouncements.map(
+                          (announcement) => _buildAnnouncementCard(
+                            announcement,
+                            projectNames,
+                            professorNames,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                );
+              },
             );
           },
         ),
-
         const SizedBox(height: 10),
       ],
     );

@@ -14,6 +14,7 @@ from pydantic import BaseModel, field_validator
 
 from app.database.firebase import get_firestore_client
 from app.dependencies.auth import get_current_user_with_role_session
+from app.services.notification_service import create_submission_notification
 from app.services.task_status_service import recalculate_task_status
 from app.integrations.google_drive import (
     GoogleDriveOAuthError,
@@ -498,6 +499,12 @@ def create_submission(
     doc_ref = db.collection("submissions").document()
     doc_ref.set(submission)
 
+    create_submission_notification(
+        db,
+        doc_ref.id,
+        submission
+    )
+
     recalculate_task_status(
         db,
         submission_data.taskID
@@ -716,6 +723,11 @@ async def upload_submission(
             status_code=500,
             detail="Unable to save submission metadata."
         ) from None
+        create_submission_notification(
+        db,
+        doc_ref.id,
+        submission
+    )
 
     recalculate_task_status(db, taskID)
 

@@ -1,7 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/push/push_notification_service.dart';
 import '../models/authenticated_user.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
@@ -24,6 +26,12 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _calendarConnected = false;
   bool _calendarLoading = false;
   bool _calendarStatusLoaded = false;
+  bool _profileLoading = false;
+  bool _emailChangePending = false;
+  bool _pushLoading = false;
+
+  late String _displayName;
+  late String _email;
 
 
   String? _calendarError;
@@ -34,6 +42,9 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void initState() {
     super.initState();
+
+    _displayName = widget.user.displayName ?? '';
+    _email = widget.user.email ?? '';
 
     if (_isStudent) {
       _refreshCalendarStatus();
@@ -62,6 +73,283 @@ class _ProfilePageState extends State<ProfilePage> {
       ..showSnackBar(
         SnackBar(content: Text(message)),
       );
+  }
+
+  Future<void> _showEditProfileDialog() async {
+    final nameController = TextEditingController(
+      text: _displayName,
+    );
+
+    final emailController = TextEditingController(
+      text: _email,
+    );
+
+    final formKey = GlobalKey<FormState>();
+
+    bool loading = false;
+    String? errorMessage;
+
+    final result = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            Future<void> submit() async {
+              if (loading) return;
+
+              if (!formKey.currentState!.validate()) return;
+
+              final newName = nameController.text.trim();
+              final newEmail = emailController.text.trim().toLowerCase();
+
+              final nameChanged = newName != _displayName.trim();
+              final emailChanged = newEmail != _email.trim().toLowerCase();
+
+              if (!nameChanged && !emailChanged) {
+                Navigator.pop(dialogContext);
+                return;
+              }
+
+              setDialogState(() {
+                loading = true;
+                errorMessage = null;
+              });
+
+              try {
+                final firebaseUser = FirebaseAuth.instance.currentUser;
+
+                if (firebaseUser == null) {
+                  throw Exception('No authenticated account found.');
+                }
+
+                if (emailChanged) {
+                  await firebaseUser.verifyBeforeUpdateEmail(newEmail);
+
+                  if (mounted) {
+                    setState(() {
+                      _emailChangePending = true;
+                    });
+                  }
+                }
+
+                if (nameChanged) {
+                  await ApiService.updateMyProfile(
+                    displayName: newName,
+                  );
+
+                  await firebaseUser.updateDisplayName(newName);
+                }
+
+                if (!dialogContext.mounted) return;
+
+                Navigator.pop(
+                  dialogContext,
+                  emailChanged ? 'verification' : 'updated',
+                );
+              } on FirebaseAuthException catch (error) {
+                setDialogState(() {
+                  loading = false;
+                  errorMessage = error.code == 'email-already-in-use'
+                      ? 'This email address is already in use.'
+                      : error.code == 'invalid-email'
+                          ? 'Enter a valid email address.'
+                          : error.code == 'requires-recent-login'
+                              ? 'Please sign in again before changing your email.'
+                              : 'Unable to process your request. Please try again.';
+                });
+              } catch (error) {
+                setDialogState(() {
+                  loading = false;
+                  errorMessage = error.toString();
+                });
+              }
+            }
+
+            return AlertDialog(
+              title: const Text('Edit Profile'),
+              content: SizedBox(
+                width: 380,
+                child: Form(
+                  key: formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextFormField(
+                        controller: nameController,
+                        enabled: !loading,
+                        decoration: const InputDecoration(
+                          labelText: 'Display name',
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (value) {
+                          if (value == null || value.trim().length < 2) {
+                            return 'Enter at least 2 characters.';
+                          }
+
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: emailController,
+                        enabled: !loading,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: const InputDecoration(
+                          labelText: 'Email address',
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (value) {
+                          if (value == null ||
+                              !RegExp(
+                                r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
+                              ).hasMatch(value.trim())) {
+                            return 'Enter a valid email address.';
+                          }
+
+                          return null;
+                        },
+                      ),
+                      if (errorMessage != null) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          errorMessage!,
+                          style: const TextStyle(
+                            color: Colors.red,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: loading
+                      ? null
+                      : () => Navigator.pop(dialogContext),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: loading ? null : submit,
+                  child: loading
+                      ? const SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Save changes'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    final savedName = nameController.text.trim();
+
+    nameController.dispose();
+    emailController.dispose();
+
+    if (!mounted || result == null) return;
+
+    setState(() {
+      _displayName = savedName;
+    });
+
+    if (result == 'verification') {
+      _showMessage(
+        'A verification link has been sent to your new email address. '
+        'Verify it, then return here to synchronize your profile.',
+      );
+    }
+    if (result == 'updated') {
+      _showMessage('Your display name has been updated.');
+    }
+  }
+
+  Future<void> _enableBrowserNotifications() async {
+    if (_pushLoading) return;
+
+    setState(() {
+      _pushLoading = true;
+    });
+
+    try {
+      await PushNotificationService.initialize(
+        role: widget.user.role,
+        requestPermission: true,
+      );
+
+      if (!mounted) return;
+
+      if (PushNotificationService.isEnabled) {
+        _showMessage('Browser notifications have been enabled.');
+      } else {
+        _showMessage(
+          PushNotificationService.lastError ??
+              'Notifications could not be enabled. '
+                  'Check your browser permission and VAPID configuration.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _pushLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _syncVerifiedEmail() async {
+    if (_profileLoading) return;
+
+    setState(() {
+      _profileLoading = true;
+    });
+
+    try {
+      final firebaseUser = FirebaseAuth.instance.currentUser;
+
+      if (firebaseUser == null) {
+        throw Exception('No authenticated account found.');
+      }
+
+      await firebaseUser.reload();
+
+      final refreshedUser = FirebaseAuth.instance.currentUser;
+
+      if (refreshedUser == null || !refreshedUser.emailVerified) {
+        _showMessage(
+          'Your new email address has not been verified yet.',
+        );
+        return;
+      }
+
+      final updatedProfile = await ApiService.updateMyProfile(
+        syncVerifiedEmail: true,
+      );
+
+      setState(() {
+        _email = updatedProfile['email']?.toString() ?? _email;
+        _displayName =
+            updatedProfile['displayName']?.toString() ?? _displayName;
+        _emailChangePending = false;
+      });
+
+      _showMessage('Your verified email address has been updated.');
+    } catch (error) {
+      if (mounted) {
+        _showMessage('Unable to synchronize your email address: $error');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _profileLoading = false;
+        });
+      }
+    }
   }
 
   // ------------------------------------------------------------
@@ -140,16 +428,6 @@ class _ProfilePageState extends State<ProfilePage> {
                     firebaseUser.email == null) {
                   throw FirebaseAuthException(
                     code: 'user-not-found',
-                  );
-                }
-
-                final hasPasswordProvider = firebaseUser
-                    .providerData
-                    .any((provider) => provider.providerId == 'password');
-
-                if (!hasPasswordProvider) {
-                  throw FirebaseAuthException(
-                    code: 'provider-not-supported',
                   );
                 }
 
@@ -719,10 +997,9 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) {
     final student = _isStudent;
 
-    final displayName =
-        widget.user.displayName?.trim().isNotEmpty == true
-            ? widget.user.displayName!.trim()
-            : 'User';
+    final displayName = _displayName.trim().isNotEmpty
+      ? _displayName.trim()
+      : 'User';
 
     final accountRole = student ? 'Student' : 'Professor';
 
@@ -740,7 +1017,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 radius: 28,
                 backgroundColor: const Color(0xFFDCE5F2),
                 child: Text(
-                  _getInitials(widget.user.displayName),
+                  _getInitials(_displayName),
                   style: const TextStyle(
                     color: ink,
                     fontWeight: FontWeight.bold,
@@ -755,15 +1032,21 @@ class _ProfilePageState extends State<ProfilePage> {
                   children: [
                     Text(displayName, style: titleStyle),
                     Text(
-                      widget.user.email ?? 'No email available',
+                      _email.isNotEmpty ? _email : 'No email available',
                       style: subStyle,
                     ),
                     Text(accountRole, style: subStyle),
                   ],
                 ),
               ),
+              IconButton(
+                tooltip: 'Edit profile',
+                onPressed: _profileLoading ? null : _showEditProfileDialog,
+                icon: const Icon(Icons.edit_outlined),
+              ),
             ],
           ),
+          
         ),
 
         const SectionHeading('Account information'),
@@ -774,7 +1057,7 @@ class _ProfilePageState extends State<ProfilePage> {
               DetailLine('Display name', displayName),
               DetailLine(
                 'Email address',
-                widget.user.email ?? 'Not available',
+                _email.isNotEmpty ? _email : 'Not available',
               ),
               DetailLine('Account role', accountRole),
               DetailLine(
@@ -785,40 +1068,88 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
         ),
 
+        if (_emailChangePending)
+          InfoCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Email verification pending',
+                  style: titleStyle,
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'After verifying your new email address, refresh it here '
+                  'to synchronize your PeerSync profile.',
+                  style: subStyle,
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: PrimaryButton(
+                    label: 'Refresh verified email',
+                    onPressed: () {
+                      if (!_profileLoading) {
+                        _syncVerifiedEmail();
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+
         if (student) _buildCalendarSection(),
 
         const SectionHeading('Notifications'),
 
         InfoCard(
-          child: Row(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                Icons.notifications_active_outlined,
-                color: Theme.of(context).colorScheme.primary,
-                size: 28,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.notifications_active_outlined,
+                    color: Theme.of(context).colorScheme.primary,
+                    size: 28,
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Notification delivery',
+                          style: titleStyle,
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'PeerSync delivers supported in-app, push, '
+                          'and email notifications based on project '
+                          'activity and account role.',
+                          style: subStyle,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Notification delivery',
-                      style: titleStyle,
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'PeerSync delivers supported in-app, push, '
-                      'and email notifications based on project '
-                      'activity and account role. Notification '
-                      'preferences are not configurable from '
-                      'this screen.',
-                      style: subStyle,
-                    ),
-                  ],
+              if (kIsWeb) ...[
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: PrimaryButton(
+                    label: _pushLoading
+                        ? 'Enabling notifications...'
+                        : 'Enable browser notifications',
+                    onPressed: _pushLoading
+                        ? () {}
+                        : _enableBrowserNotifications,
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),

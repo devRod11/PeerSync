@@ -482,6 +482,27 @@ class ApiService {
     }).toList();
   }
 
+    /// Retrieves limited public profile information for an authenticated user.
+  /// Used to identify Professor authors on Student announcement cards.
+  static Future<Map<String, dynamic>> getPublicUserProfile(
+    String uid,
+  ) async {
+    if (uid.trim().isEmpty) {
+      throw Exception('User ID is required.');
+    }
+
+    final response = await get(
+      '${ApiConfig.users}${Uri.encodeComponent(uid)}/public-profile',
+      cache: false,
+    );
+
+    if (response is! Map<String, dynamic> ||
+        response['user'] is! Map) {
+      throw Exception('Invalid public user profile response.');
+    }
+
+    return Map<String, dynamic>.from(response['user'] as Map);
+  }
 
   /// Activates or deactivates a user account.
   ///
@@ -1465,5 +1486,30 @@ class ApiService {
   // Delete an announcement.
   static Future<void> deleteAnnouncement(String announcementId) async {
     await delete('${ApiConfig.announcements}$announcementId');
+  }
+
+  static Future<Map<String, dynamic>> updateMyProfile({
+    String? displayName,
+    bool syncVerifiedEmail = false,
+  }) async {
+    final body = <String, dynamic>{
+      'syncVerifiedEmail': syncVerifiedEmail,
+    };
+
+    if (displayName != null) {
+      body['displayName'] = displayName.trim();
+    }
+
+    final response = await patch(
+      '${ApiConfig.users}me/profile',
+      body: body,
+    );
+
+    if (response is! Map<String, dynamic> ||
+        response['user'] is! Map<String, dynamic>) {
+      throw Exception('Invalid profile update response.');
+    }
+
+    return Map<String, dynamic>.from(response['user']);
   }
 }

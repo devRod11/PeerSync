@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../core/utils/error_messages.dart';
+import '../models/group.dart';
+import '../models/milestone.dart';
 import '../models/project.dart';
+import '../models/project_progress.dart';
+import '../models/task.dart';
 import '../services/api_service.dart';
 import '../widgets/shared_widgets.dart';
 import 'group_management_page.dart';
@@ -16,6 +20,9 @@ class ClassManagement extends StatefulWidget {
 
 class _ClassManagementState extends State<ClassManagement> {
   List<Project> _projects = [];
+  List<Group> _groups = [];
+  List<Milestone> _milestones = [];
+  List<Task> _tasks = [];
 
   bool _isLoading = true;
   bool _isSaving = false;
@@ -37,12 +44,20 @@ class _ClassManagementState extends State<ClassManagement> {
     });
 
     try {
-      final projects = await ApiService.getProjects();
+      final results = await Future.wait([
+        ApiService.getProjects(),
+        ApiService.getGroups(),
+        ApiService.getMilestones(),
+        ApiService.getTasks(),
+      ]);
 
       if (!mounted) return;
 
       setState(() {
-        _projects = projects;
+        _projects = results[0] as List<Project>;
+        _groups = results[1] as List<Group>;
+        _milestones = results[2] as List<Milestone>;
+        _tasks = results[3] as List<Task>;
         _isLoading = false;
       });
     } catch (e) {
@@ -100,7 +115,6 @@ class _ClassManagementState extends State<ClassManagement> {
           title: data['title']!,
           description: data['description']!,
           academicYear: data['academicYear']!,
-          status: data['status']!,
         );
       } else {
         await ApiService.updateProject(
@@ -176,6 +190,16 @@ class _ClassManagementState extends State<ClassManagement> {
 
   // Project card.
   Widget _buildProjectCard(Project project) {
+    final projectGroups = _groups
+        .where((group) => group.projectID == project.id)
+        .toList();
+
+    final progress = ProjectProgress.projectRate(
+      project: project,
+      groups: projectGroups,
+      milestones: _milestones,
+      tasks: _tasks,
+    );
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
@@ -250,6 +274,21 @@ class _ClassManagementState extends State<ClassManagement> {
                   label: Text(project.status),
                 ),
               ],
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Project completion rate',
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+            const SizedBox(height: 6),
+            ProgressBar(value: progress),
+            const SizedBox(height: 5),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                '${(progress * 100).round()}%',
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
             ),
           ],
         ),
@@ -428,102 +467,121 @@ class _ProjectFormDialogState extends State<ProjectFormDialog> {
 
   @override
   void dispose() {
-    _titleController.dispose();
-    _descriptionController.dispose();
-    _academicYearController.dispose();
-    _statusController.dispose();
+      _titleController.dispose();
+      _descriptionController.dispose();
+      _academicYearController.dispose();
+      _statusController.dispose();
 
-    super.dispose();
-  }
+      super.dispose();
+    }
 
-  void _submit() {
+    void _submit() {
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
-    Navigator.pop(context, {
+    final result = <String, String>{
       'title': _titleController.text.trim(),
       'description': _descriptionController.text.trim(),
       'academicYear': _academicYearController.text.trim(),
-      'status': _statusController.text.trim(),
-    });
+    };
+
+    // Only include status when editing an existing project.
+    if (isEditing) {
+      result['status'] = _statusController.text.trim();
+    }
+
+    Navigator.pop(context, result);
   }
 
   @override
   Widget build(BuildContext context) {
+    final dialogWidth = (MediaQuery.sizeOf(context).width - 64)
+        .clamp(280.0, 420.0)
+        .toDouble();
+
     return AlertDialog(
       title: Text(isEditing ? 'Edit project' : 'Create project'),
-      content: SingleChildScrollView(
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: _titleController,
-                decoration: const InputDecoration(
-                  labelText: 'Project title',
-                  hintText: 'Enter project title',
-                  border: OutlineInputBorder(),
+      content: SizedBox(
+        width: dialogWidth,
+        height: 280,
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: _titleController,
+                  decoration: const InputDecoration(
+                    labelText: 'Project title',
+                    hintText: 'Enter project title',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Project title is required.';
+                    }
+                    return null;
+                  },
                 ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Project title is required.';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
 
-              TextFormField(
-                controller: _descriptionController,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Description',
-                  hintText: 'Enter project description',
-                  border: OutlineInputBorder(),
-                  alignLabelWithHint: true,
+                TextFormField(
+                  controller: _descriptionController,
+                  minLines: 3,
+                  maxLines: 3,
+                  keyboardType: TextInputType.multiline,
+                  textAlignVertical: TextAlignVertical.top,
+                  decoration: const InputDecoration(
+                    labelText: 'Description',
+                    hintText: 'Enter project description',
+                    border: OutlineInputBorder(),
+                    alignLabelWithHint: true,
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Description is required.';
+                    }
+                    return null;
+                  },
                 ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Description is required.';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
 
-              TextFormField(
-                controller: _academicYearController,
-                decoration: const InputDecoration(
-                  labelText: 'Academic year',
-                  hintText: 'Example: 2026-2027',
-                  border: OutlineInputBorder(),
+                TextFormField(
+                  controller: _academicYearController,
+                  decoration: const InputDecoration(
+                    labelText: 'Academic year',
+                    hintText: 'Example: 2026-2027',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Academic year is required.';
+                    }
+                    return null;
+                  },
                 ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Academic year is required.';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
 
-              TextFormField(
-                controller: _statusController,
-                decoration: const InputDecoration(
-                  labelText: 'Project status',
-                  hintText: 'Example: ongoing',
-                  border: OutlineInputBorder(),
-                ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Project status is required.';
-                  }
-                  return null;
-                },
-              ),
-            ],
+                if (isEditing) ...[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _statusController,
+                    decoration: const InputDecoration(
+                      labelText: 'Project status',
+                      hintText: 'Example: ongoing',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: (value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return 'Project status is required.';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),

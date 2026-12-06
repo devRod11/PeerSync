@@ -1132,6 +1132,13 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
   late DateTime selectedDueDate;
   late String selectedPriority;
 
+  String? titleError;
+  String? descriptionError;
+  String? milestoneError;
+  String? studentsError;
+  String? projectError;
+  String? groupError;
+
   final Set<String> selectedStudents = {};
   bool isSaving = false;
 
@@ -1222,70 +1229,79 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
     });
   }
 
-  Future<void> _saveTask() async {
-    final title = titleController.text.trim();
-    final description = descriptionController.text.trim();
-
-    if (title.isEmpty ||
-        description.isEmpty ||
-        selectedProjectID == null ||
-        selectedGroupID == null ||
-        selectedMilestoneID == null ||
-        selectedStudents.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Complete all fields and assign at least one student.',
-          ),
-        ),
-      );
-      return;
-    }
-
-    setState(() {
-      isSaving = true;
-    });
-
-    try {
-      if (existingTask == null) {
-        await ApiService.createTask(
-          projectID: selectedProjectID!,
-          groupID: selectedGroupID!,
-          milestoneID: selectedMilestoneID!,
-          assignedTo: selectedStudents.toList(),
-          title: title,
-          description: description,
-          dueDate: selectedDueDate,
-          priority: selectedPriority,
-        );
-      } else {
-        await ApiService.updateTask(
-          taskId: existingTask!.id,
-          assignedTo: selectedStudents.toList(),
-          title: title,
-          description: description,
-          dueDate: selectedDueDate,
-          priority: selectedPriority,
-        );
-      }
-
-      if (!mounted) return;
-
-      Navigator.pop(context, true);
-    } catch (error) {
-      if (!mounted) return;
+    Future<void> _saveTask() async {
+      final title = titleController.text.trim();
+      final description = descriptionController.text.trim();
 
       setState(() {
-        isSaving = false;
+        titleError = title.isEmpty ? 'Task title is required.' : null;
+        descriptionError =
+            description.isEmpty ? 'Instructions are required.' : null;
+        projectError =
+            selectedProjectID == null ? 'Please select a project.' : null;
+        groupError =
+            selectedGroupID == null ? 'Please select a group.' : null;
+        milestoneError = selectedMilestoneID == null
+            ? 'Please select a milestone.'
+            : null;
+        studentsError = selectedStudents.isEmpty
+            ? 'Assign the task to at least one student.'
+            : null;
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Unable to save task: $error'),
-        ),
-      );
+      final hasErrors = titleError != null ||
+          descriptionError != null ||
+          projectError != null ||
+          groupError != null ||
+          milestoneError != null ||
+          studentsError != null;
+
+      if (hasErrors) return;
+
+      setState(() {
+        isSaving = true;
+      });
+
+      try {
+        if (existingTask == null) {
+          await ApiService.createTask(
+            projectID: selectedProjectID!,
+            groupID: selectedGroupID!,
+            milestoneID: selectedMilestoneID!,
+            assignedTo: selectedStudents.toList(),
+            title: title,
+            description: description,
+            dueDate: selectedDueDate,
+            priority: selectedPriority,
+          );
+        } else {
+          await ApiService.updateTask(
+            taskId: existingTask!.id,
+            assignedTo: selectedStudents.toList(),
+            title: title,
+            description: description,
+            dueDate: selectedDueDate,
+            priority: selectedPriority,
+          );
+        }
+
+        if (!mounted) return;
+
+        Navigator.pop(context, true);
+      } catch (error) {
+        if (!mounted) return;
+
+        setState(() {
+          isSaving = false;
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Unable to save task: $error'),
+          ),
+        );
+      }
     }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -1329,6 +1345,9 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
                 DropdownButtonFormField<String>(
                   initialValue: selectedProjectID,
                   isExpanded: true,
+                  decoration: InputDecoration(
+                    errorText: projectError,
+                  ),
                   items: availableProjects.map((project) {
                     return DropdownMenuItem(
                       value: project.id,
@@ -1343,7 +1362,10 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
                       : (value) {
                           setState(() {
                             selectedProjectID = value;
-
+                            projectError = null;
+                            groupError = null;
+                            milestoneError = null;
+                            studentsError = null;
                             final firstGroup = _firstWhereOrNull(
                               widget.groups,
                               (g) => g.projectID == value,
@@ -1363,7 +1385,7 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
 
                             selectedStudents.clear();
                           });
-                        },
+                        },  
                 ),
               ] else ...[
                 const FieldLabel('Project'),
@@ -1378,6 +1400,9 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
               DropdownButtonFormField<String>(
                 initialValue: selectedGroupID,
                 isExpanded: true,
+                decoration: InputDecoration(
+                  errorText: groupError,
+                ),
                 items: availableGroups.map((group) {
                   return DropdownMenuItem(
                     value: group.id,
@@ -1389,7 +1414,9 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
                     : (value) {
                         setState(() {
                           selectedGroupID = value;
-
+                          groupError = null;
+                          milestoneError = null;
+                          studentsError = null;
                           final milestones =
                               widget.milestonesByGroup[value] ?? [];
 
@@ -1406,6 +1433,9 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
               DropdownButtonFormField<String>(
                 initialValue: selectedMilestoneID,
                 isExpanded: true,
+                decoration: InputDecoration(
+                  errorText: milestoneError,
+                ),
                 items: availableMilestones.map((milestone) {
                   return DropdownMenuItem(
                     value: milestone.id,
@@ -1418,6 +1448,7 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
                 onChanged: (value) {
                   setState(() {
                     selectedMilestoneID = value;
+                    milestoneError = null;
                   });
                 },
               ),
@@ -1425,8 +1456,16 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
               const FieldLabel('Task title'),
               TextField(
                 controller: titleController,
-                decoration: const InputDecoration(
+                onChanged: (value) {
+                  if (titleError != null && value.trim().isNotEmpty) {
+                    setState(() {
+                      titleError = null;
+                    });
+                  }
+                },
+                decoration: InputDecoration(
                   hintText: 'Enter task title',
+                  errorText: titleError,
                 ),
               ),
 
@@ -1434,8 +1473,16 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
               TextField(
                 controller: descriptionController,
                 maxLines: 3,
-                decoration: const InputDecoration(
+                onChanged: (value) {
+                  if (descriptionError != null && value.trim().isNotEmpty) {
+                    setState(() {
+                      descriptionError = null;
+                    });
+                  }
+                },
+                decoration: InputDecoration(
                   hintText: 'Describe the task and requirements',
+                  errorText: descriptionError,
                 ),
               ),
 
@@ -1470,10 +1517,27 @@ class _TaskFormDialogState extends State<_TaskFormDialog> {
                         } else {
                           selectedStudents.remove(member.studentID);
                         }
+
+                        studentsError = selectedStudents.isEmpty
+                            ? studentsError
+                            : null;
                       });
                     },
                   );
                 }),
+                if (studentsError != null) ...[
+                  const SizedBox(height: 4),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 12),
+                    child: Text(
+                      studentsError!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
 
               const FieldLabel('Priority'),
               DropdownButtonFormField<String>(
