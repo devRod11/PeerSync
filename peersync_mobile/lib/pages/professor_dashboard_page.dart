@@ -275,7 +275,6 @@ class _ProfessorDashboardState extends State<ProfessorDashboard> {
 
             const SectionHeading(
               'Managed projects',
-              action: 'See all',
             ),
 
             if (data.projects.isEmpty)
@@ -329,7 +328,6 @@ class _ProfessorDashboardState extends State<ProfessorDashboard> {
 
             const SectionHeading(
               'Needs attention',
-              action: 'Review all',
             ),
 
             if (pendingSubmissions.isEmpty)
@@ -388,7 +386,6 @@ class _ProfessorDashboardState extends State<ProfessorDashboard> {
 
             const SectionHeading(
               'Recent submissions',
-              action: 'View progress',
             ),
 
             if (recentSubmissions.isEmpty)

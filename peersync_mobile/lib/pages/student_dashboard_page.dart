@@ -361,118 +361,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
               ],
             ),
 
-            // Upcoming deadlines.
-            const SectionHeading(
-              'Upcoming',
-              action: 'See all',
-            ),
-
-            if (upcomingDeadlines.isEmpty)
-              const InfoCard(
-                child: Text(
-                  'You have no upcoming assigned deadlines.',
-                  style: subStyle,
-                ),
-              )
-            else
-              ...upcomingDeadlines.take(3).map((deadline) {
-                final daysLeft = _daysUntil(deadline.dueDate);
-
-                final label = daysLeft == 0
-                    ? 'DUE TODAY'
-                    : daysLeft == 1
-                        ? '1 DAY LEFT'
-                        : '$daysLeft DAYS LEFT';
-
-                return DeadlineCard(
-                  day: deadline.dueDate.day.toString().padLeft(2, '0'),
-                  label: label,
-                  title: deadline.title,
-                  subtitle: '${deadline.subtitle} · '
-                      '${deadline.type} · '
-                      '${_formatTime(deadline.dueDate)}',
-                  urgent: daysLeft <= 3,
-                );
-              }),
-
-            // Student groups and projects.
-            const SectionHeading(
-              'My classes',
-              action: 'View all',
-            ),
-
-            if (studentGroups.isEmpty)
-              const InfoCard(
-                child: Text(
-                  'You are not currently assigned to a group.',
-                  style: subStyle,
-                ),
-              )
-            else
-              ...studentGroups
-                .where((group) => projectById.containsKey(group.projectID))
-                .take(3)
-                .map((group) {
-              final project = projectById[group.projectID]!;
-
-              final groupTasks = assignedTasks
-                  .where((task) => task.groupID == group.id)
-                  .toList();
-
-              final groupCompletedTasks = groupTasks
-                  .where((task) => task.status.toLowerCase() == 'completed')
-                  .length;
-
-              final groupProgress = groupTasks.isEmpty
-                  ? 0.0
-                  : groupCompletedTasks / groupTasks.length;
-
-              return InfoCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    BadgeX(project.academicYear, dark: true),
-                    const SizedBox(height: 6),
-                    Text(project.title, style: titleStyle),
-                    Text(group.groupName, style: subStyle),
-                    const SizedBox(height: 10),
-                    ProgressBar(value: groupProgress),
-                    const SizedBox(height: 5),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        'My task completion ${(groupProgress * 100).round()}%',
-                        style: subStyle,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-            // Recent announcements.
-            const SectionHeading(
-              'Recent announcements',
-              action: 'View feed',
-            ),
-
-            if (studentAnnouncements.isEmpty)
-              const InfoCard(
-                child: Text(
-                  'There are no recent announcements.',
-                  style: subStyle,
-                ),
-              )
-            else
-              ...studentAnnouncements.take(3).map((announcement) {
-                return DataRowTile(
-                  title: announcement.title,
-                  subtitle: 'Professor · '
-                      '${_formatRelativeDate(announcement.createdAt)}',
-                  leading: '!',
-                );
-              }),
-
-            // Latest Professor feedback.
+                    // Latest Professor feedback.
             const SectionHeading('Latest feedback'),
 
             if (latestFeedback == null)
@@ -529,6 +418,115 @@ class _StudentDashboardState extends State<StudentDashboard> {
                   ],
                 ),
               ),
+
+            // Recent announcements.
+            const SectionHeading(
+              'Recent announcements',
+            ),
+
+            if (studentAnnouncements.isEmpty)
+              const InfoCard(
+                child: Text(
+                  'There are no recent announcements.',
+                  style: subStyle,
+                ),
+              )
+            else
+              ...studentAnnouncements.take(3).map((announcement) {
+                return DataRowTile(
+                  title: announcement.title,
+                  subtitle: 'Professor · '
+                      '${_formatRelativeDate(announcement.createdAt)}',
+                  leading: '!',
+                );
+              }),
+
+            // Upcoming deadlines.
+            const SectionHeading(
+              'Upcoming',
+            ),
+
+            if (upcomingDeadlines.isEmpty)
+              const InfoCard(
+                child: Text(
+                  'You have no upcoming assigned deadlines.',
+                  style: subStyle,
+                ),
+              )
+            else
+              ...upcomingDeadlines.take(3).map((deadline) {
+                final daysLeft = _daysUntil(deadline.dueDate);
+
+                final label = daysLeft == 0
+                    ? 'DUE TODAY'
+                    : daysLeft == 1
+                        ? '1 DAY LEFT'
+                        : '$daysLeft DAYS LEFT';
+
+                return DeadlineCard(
+                  day: deadline.dueDate.day.toString().padLeft(2, '0'),
+                  label: label,
+                  title: deadline.title,
+                  subtitle: '${deadline.subtitle} · '
+                      '${deadline.type} · '
+                      '${_formatTime(deadline.dueDate)}',
+                  urgent: daysLeft <= 3,
+                );
+              }),
+
+            // Student groups and projects.
+            const SectionHeading(
+              'My classes',
+            ),
+
+            if (studentGroups.isEmpty)
+              const InfoCard(
+                child: Text(
+                  'You are not currently assigned to a group.',
+                  style: subStyle,
+                ),
+              )
+            else
+              ...studentGroups
+                .where((group) => projectById.containsKey(group.projectID))
+                .take(3)
+                .map((group) {
+              final project = projectById[group.projectID]!;
+
+              final groupTasks = assignedTasks
+                  .where((task) => task.groupID == group.id)
+                  .toList();
+
+              final groupCompletedTasks = groupTasks
+                  .where((task) => task.status.toLowerCase() == 'completed')
+                  .length;
+
+              final groupProgress = groupTasks.isEmpty
+                  ? 0.0
+                  : groupCompletedTasks / groupTasks.length;
+
+              return InfoCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    BadgeX(project.academicYear, dark: true),
+                    const SizedBox(height: 6),
+                    Text(project.title, style: titleStyle),
+                    Text(group.groupName, style: subStyle),
+                    const SizedBox(height: 10),
+                    ProgressBar(value: groupProgress),
+                    const SizedBox(height: 5),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        'My task completion ${(groupProgress * 100).round()}%',
+                        style: subStyle,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
           ],
         );
       },
