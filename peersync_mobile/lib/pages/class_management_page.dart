@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../core/utils/error_messages.dart';
+import '../models/group.dart';
+import '../models/milestone.dart';
 import '../models/project.dart';
+import '../models/project_progress.dart';
+import '../models/task.dart';
 import '../services/api_service.dart';
 import '../widgets/shared_widgets.dart';
 import 'group_management_page.dart';
@@ -16,6 +20,9 @@ class ClassManagement extends StatefulWidget {
 
 class _ClassManagementState extends State<ClassManagement> {
   List<Project> _projects = [];
+  List<Group> _groups = [];
+  List<Milestone> _milestones = [];
+  List<Task> _tasks = [];
 
   bool _isLoading = true;
   bool _isSaving = false;
@@ -37,12 +44,20 @@ class _ClassManagementState extends State<ClassManagement> {
     });
 
     try {
-      final projects = await ApiService.getProjects();
+      final results = await Future.wait([
+        ApiService.getProjects(),
+        ApiService.getGroups(),
+        ApiService.getMilestones(),
+        ApiService.getTasks(),
+      ]);
 
       if (!mounted) return;
 
       setState(() {
-        _projects = projects;
+        _projects = results[0] as List<Project>;
+        _groups = results[1] as List<Group>;
+        _milestones = results[2] as List<Milestone>;
+        _tasks = results[3] as List<Task>;
         _isLoading = false;
       });
     } catch (e) {
@@ -175,6 +190,16 @@ class _ClassManagementState extends State<ClassManagement> {
 
   // Project card.
   Widget _buildProjectCard(Project project) {
+    final projectGroups = _groups
+        .where((group) => group.projectID == project.id)
+        .toList();
+
+    final progress = ProjectProgress.projectRate(
+      project: project,
+      groups: projectGroups,
+      milestones: _milestones,
+      tasks: _tasks,
+    );
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
@@ -249,6 +274,21 @@ class _ClassManagementState extends State<ClassManagement> {
                   label: Text(project.status),
                 ),
               ],
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Project completion rate',
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+            const SizedBox(height: 6),
+            ProgressBar(value: progress),
+            const SizedBox(height: 5),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                '${(progress * 100).round()}%',
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
             ),
           ],
         ),

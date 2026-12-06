@@ -6,9 +6,8 @@ import 'task.dart';
 class ProjectProgress {
   /// Calculates completion for one milestone.
   ///
-  /// Completed milestone = 100%.
-  /// Otherwise, use its completed tasks when tasks are available.
-  /// If it has no tasks, use its own status.
+  /// A completed milestone is 100%.
+  /// Otherwise, completion is based on its completed tasks.
   static double milestoneRate(
     Milestone milestone,
     List<Task> tasks,
@@ -21,9 +20,7 @@ class ProjectProgress {
         .where((task) => task.milestoneID == milestone.id)
         .toList();
 
-    if (milestoneTasks.isEmpty) {
-      return 0.0;
-    }
+    if (milestoneTasks.isEmpty) return 0.0;
 
     final completed = milestoneTasks.where(
       (task) => task.status.toLowerCase().trim() == 'completed',
@@ -32,21 +29,46 @@ class ProjectProgress {
     return completed / milestoneTasks.length;
   }
 
-  /// Calculates progress for a project using its milestones first.
-  /// Falls back to task completion if the project has no milestones.
+  /// Calculates project completion by averaging the progress of its groups.
+  ///
+  /// Each group has equal weight in the project completion rate.
+  /// Shared milestones are included in each group's progress.
+  /// If the project has no groups, falls back to milestone/task completion.
   static double projectRate({
     required Project project,
+    required List<Group> groups,
     required List<Milestone> milestones,
     required List<Task> tasks,
   }) {
+    final projectGroups = groups
+        .where((group) => group.projectID == project.id)
+        .toList();
+
+    if (projectGroups.isNotEmpty) {
+      final total = projectGroups.fold<double>(
+        0.0,
+        (sum, group) =>
+            sum +
+            groupRate(
+              group: group,
+              milestones: milestones,
+              tasks: tasks,
+            ),
+      );
+
+      return total / projectGroups.length;
+    }
+
+    // Fallback for projects that do not have groups yet.
     final projectMilestones = milestones
         .where((milestone) => milestone.projectID == project.id)
         .toList();
 
     if (projectMilestones.isNotEmpty) {
       final total = projectMilestones.fold<double>(
-        0,
-        (sum, milestone) => sum + milestoneRate(milestone, tasks),
+        0.0,
+        (sum, milestone) =>
+            sum + milestoneRate(milestone, tasks),
       );
 
       return total / projectMilestones.length;
@@ -66,7 +88,8 @@ class ProjectProgress {
   }
 
   /// Calculates progress for one group within a project.
-  /// Only milestones assigned to this group and its tasks are considered.
+  ///
+  /// Includes milestones assigned to this group and shared milestones.
   static double groupRate({
     required Group group,
     required List<Milestone> milestones,
@@ -78,32 +101,16 @@ class ProjectProgress {
               milestone.groupID.contains(group.id));
     }).toList();
 
-    final groupTasks = tasks.where(
-      (task) => task.groupID == group.id,
-    ).toList();
+    final groupTasks = tasks.where((task) {
+      return task.projectID == group.projectID &&
+          task.groupID == group.id;
+    }).toList();
 
     if (groupMilestones.isNotEmpty) {
       final total = groupMilestones.fold<double>(
-        0,
-        (sum, milestone) {
-          final milestoneTasks = groupTasks
-              .where((task) => task.milestoneID == milestone.id)
-              .toList();
-
-          if (milestone.status.toLowerCase().trim() == 'completed') {
-            return sum + 1.0;
-          }
-
-          if (milestoneTasks.isEmpty) {
-            return sum;
-          }
-
-          final completed = milestoneTasks.where(
-            (task) => task.status.toLowerCase().trim() == 'completed',
-          ).length;
-
-          return sum + completed / milestoneTasks.length;
-        },
+        0.0,
+        (sum, milestone) =>
+            sum + milestoneRate(milestone, groupTasks),
       );
 
       return total / groupMilestones.length;

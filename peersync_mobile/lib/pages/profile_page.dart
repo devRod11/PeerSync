@@ -1,7 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/push/push_notification_service.dart';
 import '../models/authenticated_user.dart';
 import '../services/api_service.dart';
 import '../theme/app_colors.dart';
@@ -26,6 +28,7 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _calendarStatusLoaded = false;
   bool _profileLoading = false;
   bool _emailChangePending = false;
+  bool _pushLoading = false;
 
   late String _displayName;
   late String _email;
@@ -263,6 +266,39 @@ class _ProfilePageState extends State<ProfilePage> {
     }
     if (result == 'updated') {
       _showMessage('Your display name has been updated.');
+    }
+  }
+
+  Future<void> _enableBrowserNotifications() async {
+    if (_pushLoading) return;
+
+    setState(() {
+      _pushLoading = true;
+    });
+
+    try {
+      await PushNotificationService.initialize(
+        role: widget.user.role,
+        requestPermission: true,
+      );
+
+      if (!mounted) return;
+
+      if (PushNotificationService.isEnabled) {
+        _showMessage('Browser notifications have been enabled.');
+      } else {
+        _showMessage(
+          PushNotificationService.lastError ??
+              'Notifications could not be enabled. '
+                  'Check your browser permission and VAPID configuration.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _pushLoading = false;
+        });
+      }
     }
   }
 
@@ -1068,35 +1104,52 @@ class _ProfilePageState extends State<ProfilePage> {
         const SectionHeading('Notifications'),
 
         InfoCard(
-          child: Row(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                Icons.notifications_active_outlined,
-                color: Theme.of(context).colorScheme.primary,
-                size: 28,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.notifications_active_outlined,
+                    color: Theme.of(context).colorScheme.primary,
+                    size: 28,
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Notification delivery',
+                          style: titleStyle,
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'PeerSync delivers supported in-app, push, '
+                          'and email notifications based on project '
+                          'activity and account role.',
+                          style: subStyle,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Notification delivery',
-                      style: titleStyle,
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'PeerSync delivers supported in-app, push, '
-                      'and email notifications based on project '
-                      'activity and account role. Notification '
-                      'preferences are not configurable from '
-                      'this screen.',
-                      style: subStyle,
-                    ),
-                  ],
+              if (kIsWeb) ...[
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: PrimaryButton(
+                    label: _pushLoading
+                        ? 'Enabling notifications...'
+                        : 'Enable browser notifications',
+                    onPressed: _pushLoading
+                        ? () {}
+                        : _enableBrowserNotifications,
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),

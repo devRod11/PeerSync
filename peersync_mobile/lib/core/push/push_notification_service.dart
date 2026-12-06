@@ -60,6 +60,8 @@ Future<void> peersyncBackgroundMessageHandler(RemoteMessage message) async {
 /// the value the backend needs in order to target this device.
 class PushNotificationService {
   const PushNotificationService._();
+  static String? _lastError;
+  static String? get lastError => _lastError;
 
   static final FirebaseMessaging _messaging = FirebaseMessaging.instance;
 
@@ -95,11 +97,21 @@ class PushNotificationService {
   ///
   /// [role] is used to subscribe to the matching topic so a Professor never
   /// receives a student-only announcement push.
-  static Future<void> initialize({required String role}) async {
+  static Future<void> initialize({required String role, bool requestPermission = true,}) async {
     if (_initialised) return;
 
     try {
-      await _requestPermission();
+      _lastError = null;
+      if (requestPermission) {
+        await _requestPermission();
+      } else {
+        final settings = await _messaging.getNotificationSettings();
+
+        if (settings.authorizationStatus != AuthorizationStatus.authorized &&
+            settings.authorizationStatus != AuthorizationStatus.provisional) {
+          return;
+        }
+      }
       await _subscribeToTopics(role);
 
       // A previous session may have left listeners attached (sign-out resets
@@ -133,6 +145,7 @@ class PushNotificationService {
 
       _initialised = true;
     } catch (error, stackTrace) {
+      _lastError = error.toString();
       // Push is an enhancement: a browser without a VAPID key, a denied
       // permission or an offline device must never block sign-in.
       debugPrint('PeerSync push setup skipped: $error');
@@ -177,6 +190,8 @@ class PushNotificationService {
 
     await _messaging.register(
       vapidKey: kIsWeb && _vapidKey.isNotEmpty ? _vapidKey : null,
+      serviceWorkerScriptPath:
+          kIsWeb ? '/firebase-messaging-sw.js' : null,
     );
 
     await registered;

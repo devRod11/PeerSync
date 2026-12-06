@@ -298,6 +298,7 @@ class _ProfessorDashboardState extends State<ProfessorDashboard> {
 
                 final progress = ProjectProgress.projectRate(
                   project: project,
+                  groups: projectGroups,
                   milestones: data.milestones,
                   tasks: data.tasks,
                 );

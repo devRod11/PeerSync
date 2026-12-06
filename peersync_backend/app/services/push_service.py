@@ -177,7 +177,7 @@ def _build_message(tokens: list[str], title: str, body: str, data: dict):
                 badge="/icons/favicon-48.png",
             ),
             fcm_options=messaging.WebpushFCMOptions(
-                link="https://peersync-10.onrender.com/"
+                link="https://peersync-frontend-jznq.onrender.com/"
             ),
         ),
     )
