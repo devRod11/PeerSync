@@ -1056,11 +1056,6 @@ def review_submission(
             submission_id,
         )
 
-    updated_submission = {
-        **submission,
-        **updates
-    }
-
     return {
         "message": "Submission reviewed successfully.",
         "submission": format_submission(
