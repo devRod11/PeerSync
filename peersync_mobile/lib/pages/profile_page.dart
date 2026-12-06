@@ -279,7 +279,6 @@ class _ProfilePageState extends State<ProfilePage> {
     try {
       await PushNotificationService.initialize(
         role: widget.user.role,
-        requestPermission: true,
       );
 
       if (!mounted) return;

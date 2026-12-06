@@ -427,3 +427,157 @@ def send_task_assignment_push(
             "relatedCollections": "tasks",
         },
     )
+
+def send_submission_push(
+    db,
+    submission_id: str,
+    submission: dict,
+) -> int:
+    """Push a new student submission to its project's Professor."""
+
+    project_id = submission.get("projectID")
+
+    if not project_id:
+        logger.warning(
+            "Submission FCM skipped | submission_id=%s | reason=missing_project_id",
+            submission_id,
+        )
+        return 0
+
+    try:
+        project_doc = (
+            db.collection("projects")
+            .document(project_id)
+            .get()
+        )
+
+        if not project_doc.exists:
+            logger.warning(
+                "Submission FCM skipped | submission_id=%s | reason=project_not_found",
+                submission_id,
+            )
+            return 0
+
+        project = project_doc.to_dict() or {}
+        professor_id = project.get("professorID")
+
+        if not professor_id:
+            logger.warning(
+                "Submission FCM skipped | submission_id=%s | reason=missing_professor_id",
+                submission_id,
+            )
+            return 0
+
+        file_name = submission.get("fileName") or "a deliverable"
+
+        delivered = send_push_to_users(
+            db,
+            [professor_id],
+            "New student submission",
+            f"A student submitted {file_name}.",
+            data={
+                "type": "submission_created",
+                "destination": "notifications",
+                "relatedDocumentID": submission_id,
+                "relatedCollections": "submissions",
+            },
+        )
+
+        logger.info(
+            "Submission FCM completed | submission_id=%s | successful_device_deliveries=%d",
+            submission_id,
+            delivered,
+        )
+
+        return delivered
+
+    except Exception:
+        logger.exception(
+            "Submission FCM failed | submission_id=%s",
+            submission_id,
+        )
+        return 0
+
+def send_submission_review_push(
+    db,
+    student_id: str,
+    submission_id: str,
+    status: str,
+    task_title: str,
+) -> int:
+    """Push a professor's submission review to the submitting student."""
+
+    if not student_id:
+        return 0
+
+    if status == "approved":
+        title = "Submission approved"
+        body = (
+            f"Your submission for '{task_title}' "
+            "has been approved."
+        )
+
+    elif status == "revision_required":
+        title = "Revision requested"
+        body = (
+            f"Your submission for '{task_title}' "
+            "requires revision. Open PeerSync to view the feedback."
+        )
+
+    else:
+        return 0
+
+    return send_push_to_users(
+        db,
+        [student_id],
+        title,
+        body,
+        data={
+            "type": "submission_reviewed",
+            "destination": "activities",
+            "relatedDocumentID": submission_id,
+            "relatedCollections": "submissions",
+            "status": status,
+        },
+    )
+
+def send_milestone_created_push(
+    db,
+    milestone_id: str,
+    milestone: dict,
+    student_uids: list[str],
+) -> int:
+    """Push a newly created milestone to its assigned students."""
+
+    recipient_ids = {
+        student_id
+        for student_id in student_uids
+        if student_id
+    }
+
+    if not recipient_ids:
+        return 0
+
+    milestone_title = (
+        milestone.get("title") or "A new milestone"
+    )
+
+    due_date = milestone.get("dueDate")
+    due_date_text = (
+        due_date.strftime("%B %d, %Y")
+        if hasattr(due_date, "strftime")
+        else str(due_date or "not specified")
+    )
+
+    return send_push_to_users(
+        db,
+        recipient_ids,
+        "New milestone added",
+        f"{milestone_title} — due {due_date_text}.",
+        data={
+            "type": "milestone_created",
+            "destination": "activities",
+            "relatedDocumentID": milestone_id,
+            "relatedCollections": "milestones",
+        },
+    )

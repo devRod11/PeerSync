@@ -199,6 +199,145 @@ def create_submission_notification(
 
     return 1
 
+
+def create_submission_review_notification(
+    db,
+    submission_id: str,
+    submission: dict,
+):
+    """
+    Notify the submitting student when a professor reviews
+    their submission.
+    """
+
+    student_id = submission.get("submittedBy")
+    task_id = submission.get("taskID")
+    status = submission.get("status")
+
+    if not student_id or not task_id:
+        return None
+
+    task_doc = (
+        db.collection("tasks")
+        .document(task_id)
+        .get()
+    )
+
+    task_data = (
+        task_doc.to_dict() or {}
+        if task_doc.exists
+        else {}
+    )
+
+    task_title = task_data.get("title") or "your task"
+
+    if status == "approved":
+        title = "Submission approved"
+        description = (
+            f"Your submission for '{task_title}' "
+            "has been approved by your professor."
+        )
+
+    elif status == "revision_required":
+        title = "Revision requested"
+        feedback = submission.get("feedback") or ""
+
+        description = (
+            f"Your submission for '{task_title}' "
+            "requires revision."
+        )
+
+        if feedback:
+            description += f" Professor's feedback: {feedback}"
+
+    else:
+        return None
+
+    now = datetime.now(timezone.utc)
+
+    notification = {
+        "Title": title,
+        "createdAt": now,
+        "description": description,
+        "isRead": False,
+        "recipientID": student_id,
+        "relatedCollections": "submissions",
+        "relatedDocumentID": submission_id,
+        "type": "submission_reviewed",
+    }
+
+    db.collection("notifications").document().set(notification)
+
+    _ensure_email_digest_cycle(db, student_id, now)
+
+    return {
+        "recipientID": student_id,
+        "taskTitle": task_title,
+        "status": status,
+    }
+
+def create_milestone_notifications(
+    db,
+    milestone_id: str,
+    milestone: dict,
+    student_uids: list[str],
+):
+    """
+    Create an in-app notification for each student assigned
+    to a newly created milestone.
+    """
+
+    recipient_ids = {
+        student_id
+        for student_id in student_uids
+        if student_id
+    }
+
+    if not recipient_ids:
+        return 0
+
+    now = datetime.now(timezone.utc)
+    notifications = db.collection("notifications")
+    operations = []
+
+    milestone_title = (
+        milestone.get("title") or "a new milestone"
+    )
+
+    due_date = milestone.get("dueDate")
+    due_date_text = (
+        due_date.strftime("%B %d, %Y")
+        if hasattr(due_date, "strftime")
+        else str(due_date or "not specified")
+    )
+
+    for recipient_id in recipient_ids:
+        doc_ref = notifications.document()
+
+        notification = {
+            "Title": "New milestone added",
+            "createdAt": now,
+            "description": (
+                f"Your professor added a new milestone: "
+                f"'{milestone_title}'. "
+                f"Due date: {due_date_text}."
+            ),
+            "isRead": False,
+            "recipientID": recipient_id,
+            "relatedCollections": "milestones",
+            "relatedDocumentID": milestone_id,
+            "type": "milestone_created",
+        }
+
+        operations.append(("set", doc_ref, notification))
+
+    _commit_notification_operations(db, operations)
+
+    for recipient_id in recipient_ids:
+        _ensure_email_digest_cycle(db, recipient_id, now)
+
+    return len(operations)
+
 def _get_announcement_recipient_ids(
     db,
     announcement: dict

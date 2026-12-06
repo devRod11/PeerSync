@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from typing import Optional
+import logging
 import io
 import os
 import xml.etree.ElementTree as ET
@@ -14,7 +15,8 @@ from pydantic import BaseModel, field_validator
 
 from app.database.firebase import get_firestore_client
 from app.dependencies.auth import get_current_user_with_role_session
-from app.services.notification_service import create_submission_notification
+from app.services.notification_service import (create_submission_notification, create_submission_review_notification,)
+from app.services.push_service import (send_submission_push, send_submission_review_push,)
 from app.services.task_status_service import recalculate_task_status
 from app.integrations.google_drive import (
     GoogleDriveOAuthError,
@@ -22,7 +24,7 @@ from app.integrations.google_drive import (
     download_drive_file,
     delete_drive_file,
 )
-
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/submissions", tags=["Submissions"])
 
 VALID_REVIEW_STATUSES = ["approved", "revision_required"]
@@ -504,6 +506,11 @@ def create_submission(
         doc_ref.id,
         submission
     )
+    send_submission_push(
+        db,
+        doc_ref.id,
+        submission
+    )
 
     recalculate_task_status(
         db,
@@ -723,7 +730,13 @@ async def upload_submission(
             status_code=500,
             detail="Unable to save submission metadata."
         ) from None
-        create_submission_notification(
+    
+    create_submission_notification(
+        db,
+        doc_ref.id,
+        submission
+    )
+    send_submission_push(
         db,
         doc_ref.id,
         submission
@@ -981,10 +994,14 @@ def review_submission(
         user_id
     )
 
-    if submission.get("status") != "pending":
+    if submission.get("status") not in [
+        "pending",
+        "approved",
+        "revision_required",
+    ]:
         raise HTTPException(
             status_code=400,
-            detail="Only pending submissions can be reviewed."
+            detail="This submission has an invalid review status."
         )
 
     if (
@@ -1008,6 +1025,36 @@ def review_submission(
         db,
         submission["taskID"]
     )
+
+    updated_submission = {
+        **submission,
+        **updates
+    }
+
+    # Create the student's in-app notification and send FCM.
+    # Notification delivery must not undo a successful review.
+    try:
+        review_notification = create_submission_review_notification(
+            db,
+            submission_id,
+            updated_submission
+        )
+
+        if review_notification:
+            send_submission_review_push(
+                db,
+                review_notification["recipientID"],
+                submission_id,
+                review_notification["status"],
+                review_notification["taskTitle"],
+            )
+
+    except Exception:
+        logger.exception(
+            "Unable to notify student about submission review | "
+            "submission_id=%s",
+            submission_id,
+        )
 
     updated_submission = {
         **submission,

@@ -8,10 +8,9 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.database.firebase import get_firestore_client
 from app.dependencies.auth import (get_current_user_with_role_session, require_professor,)
-from app.services.calendar_sync_service import (
-    sync_resource_calendar_events,
-    delete_resource_calendar_events,
-)
+from app.services.calendar_sync_service import (sync_resource_calendar_events, delete_resource_calendar_events,)
+from app.services.notification_service import (create_milestone_notifications,)
+from app.services.push_service import (send_milestone_created_push,)
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/milestones", tags=["Milestones"])
 
@@ -286,6 +285,49 @@ def create_milestone(
 
     doc_ref = db.collection("milestones").document()
     doc_ref.set(milestone)
+
+    # Resolve only students belonging to the assigned groups.
+    try:
+        student_uids = get_milestone_student_uids(
+            db,
+            milestone_data.groupID,
+        )
+    except Exception:
+        logger.exception(
+            "Unable to resolve milestone recipients | milestone_id=%s",
+            doc_ref.id,
+        )
+        student_uids = []
+
+    if student_uids:
+        # Create in-app notifications.
+        try:
+            create_milestone_notifications(
+                db,
+                doc_ref.id,
+                milestone,
+                student_uids,
+            )
+        except Exception:
+            logger.exception(
+                "Unable to create milestone notifications | milestone_id=%s",
+                doc_ref.id,
+            )
+
+        # Send FCM notifications independently of in-app notification creation.
+        try:
+            send_milestone_created_push(
+                db,
+                doc_ref.id,
+                milestone,
+                student_uids,
+            )
+        except Exception:
+            logger.exception(
+                "Unable to send milestone FCM | milestone_id=%s",
+                doc_ref.id,
+            )
+
     sync_milestone_calendar_safely(
         db=db,
         milestone_id=doc_ref.id,

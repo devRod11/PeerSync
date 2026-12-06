@@ -340,7 +340,7 @@ class _ProjectProgressDetailsPageState
                   style: titleStyle.copyWith(fontSize: 18),
                 ),
               ),
-              BadgeX('Selected', dark: true),
+              const BadgeX('Selected', dark: true),
             ],
           ),
           const SizedBox(height: 12),

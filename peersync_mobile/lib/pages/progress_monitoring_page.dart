@@ -270,17 +270,17 @@ class _ProgressMonitoringState extends State<ProgressMonitoring> {
                 ),
               ),
 
-              if (status == 'pending') ...[
-                const SizedBox(height: 14),
-                // One full-width action. The previous layout split the row in
-                // two, which forced "Review / Request Revision" to wrap and
-                // clip inside a fixed-height button - and both halves opened
-                // the same dialog anyway.
-                PrimaryButton(
-                  label: 'Review submission',
-                  onPressed: () => _reviewSubmission(submission),
-                ),
-              ],
+              if (status == 'pending' ||
+                status == 'approved' ||
+                status == 'revision_required') ...[
+              const SizedBox(height: 14),
+              PrimaryButton(
+                label: status == 'pending'
+                    ? 'Review submission'
+                    : 'Re-review submission',
+                onPressed: () => _reviewSubmission(submission),
+              ),
+            ],
             ],
           ),
         );
